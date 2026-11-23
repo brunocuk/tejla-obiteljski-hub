@@ -84,6 +84,91 @@ export async function revokeActiveConsent(filter: {
   }
 }
 
+// Matejina odluka (23.11.2026., opcija b): povlacenje privole za SPREMANJE
+// brise zdravstvene termine te osobe i povezane podsjetnike. Kod zajednickih
+// termina uklanja se samo veza te osobe; termin i podaci ostalih clanova
+// (cija privola i dalje vrijedi) ostaju. Povlacenje AI privole NE brise nista,
+// samo zaustavlja daljnju AI obradu (postojece ponasanje).
+
+export type HealthDataImpact = {
+  /** termini (i zadaci) u kojima je clan jedina osoba: brisu se u cijelosti */
+  deleteEventIds: string[];
+  /** zajednicki termini: uklanja se samo veza clana, ostatak ostaje */
+  detachEventIds: string[];
+  /** podsjetnici koji nestaju s terminima iz deleteEventIds (kaskada) */
+  reminderCount: number;
+};
+
+const EMPTY_IMPACT: HealthDataImpact = { deleteEventIds: [], detachEventIds: [], reminderCount: 0 };
+
+export async function collectHealthDataImpact(familyMemberId: string): Promise<HealthDataImpact> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: links, error: linksError } = await supabaseAdmin
+    .from("event_members")
+    .select("event_id")
+    .eq("family_member_id", familyMemberId);
+  if (linksError) throw new Error("Provjera zdravstvenih termina nije uspjela. Pokušaj ponovno.");
+  const eventIds = [...new Set((links ?? []).map((l: { event_id: string }) => l.event_id))];
+  if (!eventIds.length) return EMPTY_IMPACT;
+
+  const { data: healthEvents, error: eventsError } = await supabaseAdmin
+    .from("family_events")
+    .select("id")
+    .in("id", eventIds)
+    .eq("is_health", true);
+  if (eventsError) throw new Error("Provjera zdravstvenih termina nije uspjela. Pokušaj ponovno.");
+  const healthIds = (healthEvents ?? []).map((e: { id: string }) => e.id);
+  if (!healthIds.length) return EMPTY_IMPACT;
+
+  const { data: allLinks, error: allLinksError } = await supabaseAdmin
+    .from("event_members")
+    .select("event_id, family_member_id")
+    .in("event_id", healthIds);
+  if (allLinksError) throw new Error("Provjera zdravstvenih termina nije uspjela. Pokušaj ponovno.");
+  const rows = (allLinks ?? []) as Array<{ event_id: string; family_member_id: string }>;
+  const deleteEventIds = healthIds.filter((id) =>
+    rows.filter((r) => r.event_id === id).every((r) => r.family_member_id === familyMemberId),
+  );
+  const detachEventIds = healthIds.filter((id) => !deleteEventIds.includes(id));
+
+  let reminderCount = 0;
+  if (deleteEventIds.length) {
+    const { count } = await supabaseAdmin
+      .from("event_reminders")
+      .select("id", { count: "exact", head: true })
+      .in("event_id", deleteEventIds);
+    reminderCount = count ?? 0;
+  }
+  return { deleteEventIds, detachEventIds, reminderCount };
+}
+
+export async function deleteMemberHealthData(familyMemberId: string): Promise<HealthDataImpact> {
+  const impact = await collectHealthDataImpact(familyMemberId);
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  if (impact.detachEventIds.length) {
+    const { error } = await supabaseAdmin
+      .from("event_members")
+      .delete()
+      .eq("family_member_id", familyMemberId)
+      .in("event_id", impact.detachEventIds);
+    if (error) {
+      console.error("HEALTH_DETACH_ERROR", error.code);
+      throw new Error("Brisanje zdravstvenih termina nije dovršeno. Pokušaj ponovno.");
+    }
+  }
+  if (impact.deleteEventIds.length) {
+    const { error } = await supabaseAdmin
+      .from("family_events")
+      .delete()
+      .in("id", impact.deleteEventIds);
+    if (error) {
+      console.error("HEALTH_DELETE_ERROR", error.code);
+      throw new Error("Brisanje zdravstvenih termina nije dovršeno. Pokušaj ponovno.");
+    }
+  }
+  return impact;
+}
+
 export async function hasActiveConsent(
   familyMemberId: string,
   purpose: ConsentPurpose,

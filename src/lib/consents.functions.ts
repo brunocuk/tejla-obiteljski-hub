@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { consentTextVersion, type AgeGroup, type HealthPurpose } from "@/lib/consents";
 import {
+  collectHealthDataImpact,
+  deleteMemberHealthData,
   insertConsent,
   isFamilyAdult,
   loadMember,
@@ -64,7 +66,38 @@ export const grantHealthConsent = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
-/** Povlacenje jedne zdravstvene opcije; zaustavlja obradu za tu svrhu. */
+/**
+ * Predpregled prije povlacenja privole za spremanje: sto ce se izbrisati
+ * (Matejin zahtjev 23.11.2026.: "prije potvrde neka jasno pise sto ce se
+ * izbrisati"). Ista provjera ovlasti kao i samo povlacenje.
+ */
+export const getHealthRevokeImpact = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { familyMemberId?: string }) => {
+    const familyMemberId = String(input?.familyMemberId ?? "");
+    if (!familyMemberId) throw new Error("Nedostaje član.");
+    return { familyMemberId };
+  })
+  .handler(async ({ data, context }) => {
+    const member = await loadMember(data.familyMemberId);
+    await assertCanManageHealthConsent(context.userId, member);
+    const impact = await collectHealthDataImpact(member.id);
+    return {
+      deleteCount: impact.deleteEventIds.length,
+      detachCount: impact.detachEventIds.length,
+      reminderCount: impact.reminderCount,
+    };
+  });
+
+/**
+ * Povlacenje jedne zdravstvene opcije; zaustavlja obradu za tu svrhu.
+ * Matejina odluka (23.11.2026., opcija b): povlacenje privole za SPREMANJE uz
+ * to brise zdravstvene termine te osobe i povezane podsjetnike; kod
+ * zajednickih termina samo vezu te osobe. Povlacenje AI privole ne brise
+ * nista. Redoslijed: prvo revoke (restriktivni RLS odmah blokira nove
+ * zdravstvene upise za clana), zatim brisanje; ako brisanje pukne, ponovni
+ * pokusaj je siguran (revoke na vec povucenoj privoli ne mijenja nista).
+ */
 export const revokeHealthConsent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { familyMemberId?: string; purpose?: string }) => {
@@ -80,7 +113,16 @@ export const revokeHealthConsent = createServerFn({ method: "POST" })
       purpose: data.purpose,
       revoked_by: context.userId,
     });
-    return { ok: true as const };
+    if (data.purpose === "zdravstveno-spremanje") {
+      const impact = await deleteMemberHealthData(member.id);
+      return {
+        ok: true as const,
+        deletedEvents: impact.deleteEventIds.length,
+        detachedEvents: impact.detachEventIds.length,
+        deletedReminders: impact.reminderCount,
+      };
+    }
+    return { ok: true as const, deletedEvents: 0, detachedEvents: 0, deletedReminders: 0 };
   });
 
 /**
