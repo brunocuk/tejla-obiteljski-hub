@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useMyFamilyId, useMyFamilyRole } from "@/lib/family-workspace";
 import { startBillingFlow } from "@/lib/billing-client";
+import { PricingOptions } from "@/components/PricingOptions";
+import type { BillingInterval } from "@/lib/pricing";
 
 /**
  * Paywall: kad je naplata ukljucena (billing_settings.enforced) i obitelj
@@ -44,7 +46,7 @@ export function BillingGate({ children }: { children: ReactNode }) {
 }
 
 const STATUS_TEXT: Record<string, string> = {
-  none: "Za korištenje Tejle potrebna je pretplata.",
+  none: "Tvoje besplatno razdoblje je isteklo. Za nastavak korištenja Tejle potrebna je pretplata.",
   past_due: "Zadnja naplata nije uspjela i pristup je pauziran. Provjeri način plaćanja.",
   canceled: "Pretplata je istekla.",
   unpaid: "Zadnja naplata nije uspjela i pristup je pauziran. Provjeri način plaćanja.",
@@ -77,12 +79,15 @@ function Paywall({ familyId }: { familyId: string }) {
   // bez nje jedini put je nova kupnja.
   const hasStripeSubscription = Boolean(subscription?.stripe_subscription_id);
 
-  async function open(path: "/api/billing/checkout" | "/api/billing/portal") {
+  async function open(
+    path: "/api/billing/checkout" | "/api/billing/portal",
+    interval: BillingInterval = "monthly",
+  ) {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      window.location.assign(await startBillingFlow(path, familyId));
+      window.location.assign(await startBillingFlow(path, familyId, interval));
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
@@ -110,23 +115,10 @@ function Paywall({ familyId }: { familyId: string }) {
                 Upravljaj pretplatom
               </button>
             ) : null}
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void open("/api/billing/checkout")}
-              className={
-                hasStripeSubscription
-                  ? "w-full rounded-3xl border border-border px-6 py-3 text-sm font-semibold text-accent-foreground disabled:opacity-60"
-                  : "w-full rounded-3xl px-6 py-4 text-base font-bold text-primary-foreground disabled:opacity-60"
-              }
-              style={
-                hasStripeSubscription
-                  ? undefined
-                  : { backgroundImage: "var(--gradient-primary)", boxShadow: "var(--shadow-float)" }
-              }
-            >
-              Pretplati se
-            </button>
+            <PricingOptions
+              busy={busy}
+              onSubscribe={(interval) => void open("/api/billing/checkout", interval)}
+            />
             {error ? <p className="text-sm font-medium text-destructive">{error}</p> : null}
           </>
         ) : (

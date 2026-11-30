@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { CreditCard } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { startBillingFlow } from "@/lib/billing-client";
+import { PricingOptions } from "@/components/PricingOptions";
+import type { BillingInterval } from "@/lib/pricing";
 
 const STATUS_LABELS: Record<string, string> = {
   active: "Aktivna",
@@ -54,12 +56,36 @@ export function SubscriptionCard({
     },
   });
 
-  const { data: enforced = false } = useQuery({
-    queryKey: ["billing-enforced"],
+  const { data: billingSettings } = useQuery({
+    queryKey: ["billing-settings"],
     enabled: isOwner,
     queryFn: async () => {
-      const { data } = await supabase.from("billing_settings").select("enforced").maybeSingle();
-      return data?.enforced === true;
+      const { data } = await supabase
+        .from("billing_settings")
+        .select("enforced, enforced_at, trial_days")
+        .maybeSingle();
+      return data ?? null;
+    },
+  });
+  const enforced = billingSettings?.enforced === true;
+
+  /* Kraj besplatnog razdoblja: max(kreiranje obitelji, uključenje naplate)
+     + trial_days; zrcali family_has_access u bazi, samo za prikaz. */
+  const { data: trialEndsAt } = useQuery({
+    queryKey: ["family-trial-end", familyId, billingSettings?.enforced_at],
+    enabled: Boolean(familyId) && isOwner && enforced,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("families")
+        .select("created_at")
+        .eq("id", familyId!)
+        .maybeSingle();
+      if (!data?.created_at) return null;
+      const start = Math.max(
+        new Date(data.created_at).getTime(),
+        billingSettings?.enforced_at ? new Date(billingSettings.enforced_at).getTime() : 0,
+      );
+      return new Date(start + (billingSettings?.trial_days ?? 14) * 86_400_000).toISOString();
     },
   });
 
@@ -69,12 +95,19 @@ export function SubscriptionCard({
   const status = subscription?.status ?? "none";
   const hasLiveSubscription = ["active", "trialing", "past_due"].includes(status);
   const periodEnd = formatDate(subscription?.current_period_end ?? null);
+  const inTrial =
+    !hasLiveSubscription && trialEndsAt !== null && trialEndsAt !== undefined
+      ? Date.parse(trialEndsAt) > Date.now()
+      : false;
 
-  async function open(path: "/api/billing/checkout" | "/api/billing/portal") {
+  async function open(
+    path: "/api/billing/checkout" | "/api/billing/portal",
+    interval: BillingInterval = "monthly",
+  ) {
     setBusy(true);
     setError("");
     try {
-      window.location.assign(await startBillingFlow(path, familyId!));
+      window.location.assign(await startBillingFlow(path, familyId!, interval));
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
@@ -88,14 +121,19 @@ export function SubscriptionCard({
         <h2 className="text-base font-bold tracking-tight">Pretplata</h2>
       </div>
       <p className="mt-2 text-sm text-muted-foreground">
-        Status: <span className="font-semibold">{STATUS_LABELS[status] ?? status}</span>
-        {status === "active" && subscription?.cancel_at_period_end && periodEnd
-          ? ` · vrijedi do ${periodEnd}`
-          : status === "active" && periodEnd
-            ? ` · obnavlja se ${periodEnd}`
-            : status === "canceled" && periodEnd
-              ? ` · pristup do ${periodEnd}`
-              : null}
+        Status:{" "}
+        <span className="font-semibold">
+          {inTrial ? "Besplatno razdoblje" : (STATUS_LABELS[status] ?? status)}
+        </span>
+        {inTrial && trialEndsAt
+          ? ` · traje do ${formatDate(trialEndsAt)}`
+          : status === "active" && subscription?.cancel_at_period_end && periodEnd
+            ? ` · vrijedi do ${periodEnd}`
+            : status === "active" && periodEnd
+              ? ` · obnavlja se ${periodEnd}`
+              : status === "canceled" && periodEnd
+                ? ` · pristup do ${periodEnd}`
+                : null}
       </p>
       {hasLiveSubscription ? (
         <button
@@ -107,15 +145,13 @@ export function SubscriptionCard({
           Upravljaj pretplatom
         </button>
       ) : (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void open("/api/billing/checkout")}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-3xl px-6 py-3 text-sm font-bold text-primary-foreground disabled:opacity-60"
-          style={{ backgroundImage: "var(--gradient-primary)", boxShadow: "var(--shadow-float)" }}
-        >
-          Pretplati se
-        </button>
+        <div className="mt-4">
+          <PricingOptions
+            busy={busy}
+            showTrialLine={inTrial}
+            onSubscribe={(interval) => void open("/api/billing/checkout", interval)}
+          />
+        </div>
       )}
       {error ? (
         <p className="mt-3 text-center text-sm font-semibold text-destructive">{error}</p>

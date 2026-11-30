@@ -294,17 +294,23 @@ export type Database = {
       billing_settings: {
         Row: {
           enforced: boolean
+          enforced_at: string | null
           id: boolean
+          trial_days: number
           updated_at: string
         }
         Insert: {
           enforced?: boolean
+          enforced_at?: string | null
           id?: boolean
+          trial_days?: number
           updated_at?: string
         }
         Update: {
           enforced?: boolean
+          enforced_at?: string | null
           id?: boolean
+          trial_days?: number
           updated_at?: string
         }
         Relationships: []
