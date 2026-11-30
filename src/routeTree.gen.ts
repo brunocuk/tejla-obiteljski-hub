@@ -28,6 +28,7 @@ import { Route as BetaInviteTokenRouteImport } from './routes/beta-invite.$token
 import { Route as ApiBillingCheckoutRouteImport } from './routes/api/billing/checkout'
 import { Route as ApiBillingPortalRouteImport } from './routes/api/billing/portal'
 import { Route as ApiPublicVapidKeyRouteImport } from './routes/api/public/vapid-key'
+import { Route as ApiPublicHooksInvoiceJobsRouteImport } from './routes/api/public/hooks/invoice-jobs'
 import { Route as ApiPublicHooksSendRemindersRouteImport } from './routes/api/public/hooks/send-reminders'
 import { Route as ApiPublicHooksTejlaMessagesRouteImport } from './routes/api/public/hooks/tejla-messages'
 import { Route as LovableEmailAuthPreviewRouteImport } from './routes/lovable/email/auth/preview'
@@ -127,6 +128,12 @@ const ApiPublicVapidKeyRoute = ApiPublicVapidKeyRouteImport.update({
   path: '/api/public/vapid-key',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicHooksInvoiceJobsRoute =
+  ApiPublicHooksInvoiceJobsRouteImport.update({
+    id: '/api/public/hooks/invoice-jobs',
+    path: '/api/public/hooks/invoice-jobs',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicHooksSendRemindersRoute =
   ApiPublicHooksSendRemindersRouteImport.update({
     id: '/api/public/hooks/send-reminders',
@@ -169,6 +176,7 @@ export interface FileRoutesByFullPath {
   '/api/billing/checkout': typeof ApiBillingCheckoutRoute
   '/api/billing/portal': typeof ApiBillingPortalRoute
   '/api/public/vapid-key': typeof ApiPublicVapidKeyRoute
+  '/api/public/hooks/invoice-jobs': typeof ApiPublicHooksInvoiceJobsRoute
   '/api/public/hooks/send-reminders': typeof ApiPublicHooksSendRemindersRoute
   '/api/public/hooks/tejla-messages': typeof ApiPublicHooksTejlaMessagesRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
@@ -193,6 +201,7 @@ export interface FileRoutesByTo {
   '/api/billing/checkout': typeof ApiBillingCheckoutRoute
   '/api/billing/portal': typeof ApiBillingPortalRoute
   '/api/public/vapid-key': typeof ApiPublicVapidKeyRoute
+  '/api/public/hooks/invoice-jobs': typeof ApiPublicHooksInvoiceJobsRoute
   '/api/public/hooks/send-reminders': typeof ApiPublicHooksSendRemindersRoute
   '/api/public/hooks/tejla-messages': typeof ApiPublicHooksTejlaMessagesRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
@@ -219,6 +228,7 @@ export interface FileRoutesById {
   '/api/billing/checkout': typeof ApiBillingCheckoutRoute
   '/api/billing/portal': typeof ApiBillingPortalRoute
   '/api/public/vapid-key': typeof ApiPublicVapidKeyRoute
+  '/api/public/hooks/invoice-jobs': typeof ApiPublicHooksInvoiceJobsRoute
   '/api/public/hooks/send-reminders': typeof ApiPublicHooksSendRemindersRoute
   '/api/public/hooks/tejla-messages': typeof ApiPublicHooksTejlaMessagesRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
@@ -245,6 +255,7 @@ export interface FileRouteTypes {
     | '/api/billing/checkout'
     | '/api/billing/portal'
     | '/api/public/vapid-key'
+    | '/api/public/hooks/invoice-jobs'
     | '/api/public/hooks/send-reminders'
     | '/api/public/hooks/tejla-messages'
     | '/lovable/email/auth/preview'
@@ -269,6 +280,7 @@ export interface FileRouteTypes {
     | '/api/billing/checkout'
     | '/api/billing/portal'
     | '/api/public/vapid-key'
+    | '/api/public/hooks/invoice-jobs'
     | '/api/public/hooks/send-reminders'
     | '/api/public/hooks/tejla-messages'
     | '/lovable/email/auth/preview'
@@ -294,6 +306,7 @@ export interface FileRouteTypes {
     | '/api/billing/checkout'
     | '/api/billing/portal'
     | '/api/public/vapid-key'
+    | '/api/public/hooks/invoice-jobs'
     | '/api/public/hooks/send-reminders'
     | '/api/public/hooks/tejla-messages'
     | '/lovable/email/auth/preview'
@@ -314,6 +327,7 @@ export interface RootRouteChildren {
   ApiBillingCheckoutRoute: typeof ApiBillingCheckoutRoute
   ApiBillingPortalRoute: typeof ApiBillingPortalRoute
   ApiPublicVapidKeyRoute: typeof ApiPublicVapidKeyRoute
+  ApiPublicHooksInvoiceJobsRoute: typeof ApiPublicHooksInvoiceJobsRoute
   ApiPublicHooksSendRemindersRoute: typeof ApiPublicHooksSendRemindersRoute
   ApiPublicHooksTejlaMessagesRoute: typeof ApiPublicHooksTejlaMessagesRoute
   LovableEmailAuthPreviewRoute: typeof LovableEmailAuthPreviewRoute
@@ -455,6 +469,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicVapidKeyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/invoice-jobs': {
+      id: '/api/public/hooks/invoice-jobs'
+      path: '/api/public/hooks/invoice-jobs'
+      fullPath: '/api/public/hooks/invoice-jobs'
+      preLoaderRoute: typeof ApiPublicHooksInvoiceJobsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/hooks/send-reminders': {
       id: '/api/public/hooks/send-reminders'
       path: '/api/public/hooks/send-reminders'
@@ -521,6 +542,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiBillingCheckoutRoute: ApiBillingCheckoutRoute,
   ApiBillingPortalRoute: ApiBillingPortalRoute,
   ApiPublicVapidKeyRoute: ApiPublicVapidKeyRoute,
+  ApiPublicHooksInvoiceJobsRoute: ApiPublicHooksInvoiceJobsRoute,
   ApiPublicHooksSendRemindersRoute: ApiPublicHooksSendRemindersRoute,
   ApiPublicHooksTejlaMessagesRoute: ApiPublicHooksTejlaMessagesRoute,
   LovableEmailAuthPreviewRoute: LovableEmailAuthPreviewRoute,

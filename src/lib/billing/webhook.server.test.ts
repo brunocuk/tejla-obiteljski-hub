@@ -244,4 +244,73 @@ describe("handleStripeWebhookRequest", () => {
       family_id: "33333333-3333-4333-8333-333333333333",
     });
   });
+
+  it("captures issuing details (customer, period, interval) on the FIRA job", async () => {
+    vi.stubEnv("FIRA_ENABLED", "true");
+    const res = await handleStripeWebhookRequest(
+      signedRequest({
+        id: "evt_inv_3",
+        object: "event",
+        type: "invoice.payment_succeeded",
+        data: {
+          object: {
+            id: "in_3",
+            object: "invoice",
+            amount_paid: 799,
+            currency: "eur",
+            customer: "cus_1",
+            customer_email: "kupac@example.com",
+            customer_name: "Marija Marić",
+            customer_address: { country: "HR" },
+            lines: {
+              data: [
+                {
+                  period: { start: 1764489600, end: 1767168000 },
+                  price: { recurring: { interval: "month" } },
+                },
+              ],
+            },
+          },
+        },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(state.invoiceJobs).toHaveLength(1);
+    expect(state.invoiceJobs[0]).toMatchObject({
+      stripe_invoice_id: "in_3",
+      customer_name: "Marija Marić",
+      customer_country: "HR",
+      period_start: new Date(1764489600 * 1000).toISOString(),
+      period_end: new Date(1767168000 * 1000).toISOString(),
+      plan_interval: "month",
+    });
+  });
+
+  it("derives a yearly interval from the period length when price data is absent", async () => {
+    vi.stubEnv("FIRA_ENABLED", "true");
+    const yearSeconds = 365 * 86400;
+    const res = await handleStripeWebhookRequest(
+      signedRequest({
+        id: "evt_inv_4",
+        object: "event",
+        type: "invoice.payment_succeeded",
+        data: {
+          object: {
+            id: "in_4",
+            object: "invoice",
+            amount_paid: 6999,
+            currency: "eur",
+            customer: "cus_1",
+            customer_email: "kupac@example.com",
+            lines: { data: [{ period: { start: 1764489600, end: 1764489600 + yearSeconds } }] },
+          },
+        },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(state.invoiceJobs[0]).toMatchObject({
+      stripe_invoice_id: "in_4",
+      plan_interval: "year",
+    });
+  });
 });

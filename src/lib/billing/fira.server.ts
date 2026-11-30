@@ -1,0 +1,264 @@
+import { createHash } from "node:crypto";
+
+/**
+ * FIRA Webshop/ERP API klijent (Faza 3). Workflow potvrdila racunovotkinja
+ * Ivana Markovic 27.11.2026. (docs/fira/workflow-za-racunovodu-ODGOVORI):
+ *   * fiskalni racun NAKON uspjesne naplate, nacin placanja KARTICA
+ *     (gotovinski promet -> fiskalizacija obvezna), b2bClient false (B2C)
+ *   * obrt izvan sustava PDV-a: taxRate 0, brutto == netto, klauzula
+ *     cl. 90. st. 1. Zakona o PDV-u (tekst klauzule zivi u FIRA postavkama
+ *     SME-a, ne u payloadu)
+ *   * povrat: storno + novi ispravan racun, nikad ispravak
+ *
+ * FIRA_DOCUMENT_MODE upravlja vrstom dokumenta:
+ *   'ponuda'   -> PONUDA, bez fiskalizacije i maila kupcu (testna faza,
+ *                 preporuka FIRA podrske; storno se u njoj prikazuje kao
+ *                 PONUDA s negativnim iznosom, cisto radi proboja toka)
+ *   'fiskalni' -> FISKALNI_RACUN / FISKALNI_STORNO_RACUN (produkcija)
+ * Fiskalizacija se dogadja u samom zahtjevu: jir != null znaci fiskalizirano,
+ * jir null uz 200 znaci da CIS nije bio dostupan i FIRA retrya 48 h.
+ */
+
+export type FiraDocumentMode = "ponuda" | "fiskalni";
+
+export function firaEnabled(): boolean {
+  return process.env["FIRA_ENABLED"] === "true";
+}
+
+export function firaConfigured(): boolean {
+  return Boolean(process.env["FIRA_API_KEY"]);
+}
+
+export function firaDocumentMode(): FiraDocumentMode {
+  return process.env["FIRA_DOCUMENT_MODE"] === "fiskalni" ? "fiskalni" : "ponuda";
+}
+
+function firaApiBase(): string {
+  return (process.env["FIRA_API_BASE"] ?? "https://app.fira.finance").replace(/\/+$/, "");
+}
+
+/**
+ * Deterministicki webshopOrderId iz Stripe ID-a: FIRA ga koristi kao svoj
+ * idempotencijski kljuc (drugi POST s istim ID-em -> 400 "already created"),
+ * drugi sloj zastite uz nas invoice_jobs red. 48 bita da stane u JSON broj.
+ */
+export function webshopOrderIdFor(stripeId: string): number {
+  const digest = createHash("sha256").update(stripeId).digest();
+  return digest.readUIntBE(0, 6);
+}
+
+function toEur(cents: number): number {
+  return Number((cents / 100).toFixed(2));
+}
+
+/** "30.11.2026." u Europe/Zagreb, za opis razdoblja na stavci. */
+export function formatHrDate(iso: string): string {
+  const d = new Date(iso);
+  const parts = new Intl.DateTimeFormat("hr-HR", {
+    timeZone: "Europe/Zagreb",
+    day: "numeric",
+    month: "numeric",
+    year: "numeric",
+  }).formatToParts(d);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? "0");
+  return `${get("day")}.${get("month")}.${get("year")}.`;
+}
+
+/** Lokalno vrijeme bez zone, oblik iz FIRA primjera: 2026-05-15T14:32:00 */
+function firaTimestamp(date: Date): string {
+  const sv = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Europe/Zagreb",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).format(date);
+  return sv.replace(" ", "T");
+}
+
+export type InvoiceJobRow = {
+  id: string;
+  kind: "invoice" | "storno" | "reissue";
+  stripe_invoice_id: string;
+  stripe_refund_id: string | null;
+  amount_total: number;
+  currency: string;
+  customer_email: string | null;
+  customer_name: string | null;
+  customer_country: string | null;
+  period_start: string | null;
+  period_end: string | null;
+  plan_interval: string | null;
+  fira_document_id: string | null;
+  fira_invoice_number: string | null;
+};
+
+export function lineItemName(job: InvoiceJobRow): string {
+  const interval = job.plan_interval === "year" ? "godišnja" : "mjesečna";
+  const period =
+    job.period_start && job.period_end
+      ? ` (od ${formatHrDate(job.period_start)} do ${formatHrDate(job.period_end)})`
+      : "";
+  return `Tejla pretplata, ${interval}${period}`;
+}
+
+type FiraPayload = Record<string, unknown>;
+
+function billingAddress(job: InvoiceJobRow): Record<string, unknown> {
+  const address: Record<string, unknown> = {
+    name: job.customer_name || job.customer_email || "Kupac",
+  };
+  if (job.customer_email) address["email"] = job.customer_email;
+  if (job.customer_country) address["country"] = job.customer_country;
+  return address;
+}
+
+/** Racun (invoice) ili novi ispravan racun nakon djelomicnog storna (reissue). */
+export function buildInvoicePayload(job: InvoiceJobRow, now = new Date()): FiraPayload {
+  const mode = firaDocumentMode();
+  const amount = toEur(job.amount_total);
+  const idempotencyKey =
+    job.kind === "reissue" ? `reissue:${job.stripe_refund_id}` : job.stripe_invoice_id;
+  const orderNumber =
+    job.kind === "reissue" ? `${job.stripe_invoice_id}-R` : job.stripe_invoice_id;
+  return {
+    webshopOrderId: webshopOrderIdFor(idempotencyKey),
+    webshopOrderNumber: orderNumber,
+    invoiceType: mode === "fiskalni" ? "FISKALNI_RAČUN" : "PONUDA",
+    paymentType: "KARTICA",
+    b2bClient: false,
+    currency: "EUR",
+    taxesIncluded: true,
+    createdAt: firaTimestamp(now),
+    billingAddress: billingAddress(job),
+    /* Izvan sustava PDV-a: nema poreza, brutto == netto. */
+    taxValue: 0,
+    brutto: amount,
+    netto: amount,
+    lineItems: [
+      {
+        name: lineItemName(job),
+        price: amount,
+        quantity: 1,
+        unit: "kom",
+        taxRate: 0,
+      },
+    ],
+  };
+}
+
+/**
+ * Storno izvornog dokumenta (puni ili djelomicni povrat; iznos je iznos
+ * povrata). U ponuda modu storno je PONUDA s negativnim iznosom (vjezba
+ * toka); u fiskalnom modu FISKALNI_STORNO_RACUN s referencom na izvorni
+ * racun kroz webshopOrderNumber.
+ *
+ * VAZNO prije FIRA_DOCUMENT_MODE=fiskalni: tocan oblik storno payloada
+ * provjeriti u FIRA -> Postavke -> Webshop -> Primjeri ("FISKALNI_STORNO_
+ * RACUN"), nas arhivirani izvod API dokumentacije taj primjer ne sadrzi.
+ */
+export function buildStornoPayload(
+  job: InvoiceJobRow,
+  original: { fira_invoice_number: string | null },
+  now = new Date(),
+): FiraPayload {
+  const mode = firaDocumentMode();
+  const amount = toEur(job.amount_total);
+  const reference = original.fira_invoice_number ?? job.stripe_invoice_id;
+  return {
+    webshopOrderId: webshopOrderIdFor(`storno:${job.stripe_refund_id}`),
+    webshopOrderNumber: `STORNO ${reference}`,
+    invoiceType: mode === "fiskalni" ? "FISKALNI_STORNO_RAČUN" : "PONUDA",
+    paymentType: "KARTICA",
+    b2bClient: false,
+    currency: "EUR",
+    taxesIncluded: true,
+    createdAt: firaTimestamp(now),
+    billingAddress: billingAddress(job),
+    taxValue: 0,
+    brutto: -amount,
+    netto: -amount,
+    lineItems: [
+      {
+        name: `Storno: ${lineItemName(job)}`,
+        price: -amount,
+        quantity: 1,
+        unit: "kom",
+        taxRate: 0,
+      },
+    ],
+  };
+}
+
+export type FiraDocumentResult =
+  | { ok: true; id: string; invoiceNumber: string | null; jir: string | null; duplicate: boolean }
+  | { ok: false; status: number; error: string };
+
+/**
+ * POST /api/v1/webshop/order/custom. 400 "already created" tretiramo kao
+ * uspjeh bez ID-a (idempotencijski sudar znaci da je dokument vec nastao);
+ * 409 (sudar broja racuna) se jednom ponovi s istim zahtjevom.
+ */
+export async function createFiraDocument(payload: FiraPayload): Promise<FiraDocumentResult> {
+  const key = process.env["FIRA_API_KEY"];
+  if (!key) return { ok: false, status: 0, error: "FIRA_API_KEY nije postavljen" };
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const res = await fetch(`${firaApiBase()}/api/v1/webshop/order/custom`, {
+      method: "POST",
+      headers: { "FIRA-Api-Key": key, "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    if (res.status === 409 && attempt === 0) continue;
+
+    const text = await res.text();
+    if (res.ok) {
+      let parsed: { id?: number | string; invoiceNumber?: string; jir?: string | null } = {};
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        return { ok: false, status: res.status, error: "FIRA odgovor nije JSON" };
+      }
+      if (parsed.id === undefined || parsed.id === null) {
+        return { ok: false, status: res.status, error: "FIRA odgovor bez id polja" };
+      }
+      return {
+        ok: true,
+        id: String(parsed.id),
+        invoiceNumber: parsed.invoiceNumber ?? null,
+        jir: parsed.jir ?? null,
+        duplicate: false,
+      };
+    }
+
+    if (res.status === 400 && text.includes("already created")) {
+      return { ok: true, id: "", invoiceNumber: null, jir: null, duplicate: true };
+    }
+    return { ok: false, status: res.status, error: text.slice(0, 300) };
+  }
+  return { ok: false, status: 409, error: "Sudar broja racuna i nakon ponavljanja" };
+}
+
+/**
+ * Status fiskalizacije za dokumente koji su nastali bez jir-a (CIS pad):
+ * GET /erp/invoice/{id}. Trazi ukljuceno "Dozvoli dohvat podataka" na
+ * integraciji; bez toga vraca 403 i preskacemo (FIRA ionako sama retrya).
+ */
+export async function fetchFiraJir(documentId: string): Promise<string | null> {
+  const key = process.env["FIRA_API_KEY"];
+  if (!key) return null;
+  const res = await fetch(`${firaApiBase()}/api/v1/webshop/erp/invoice/${documentId}`, {
+    headers: { "FIRA-Api-Key": key },
+  });
+  if (!res.ok) return null;
+  try {
+    const parsed = (await res.json()) as { jir?: string | null };
+    return parsed.jir ?? null;
+  } catch {
+    return null;
+  }
+}

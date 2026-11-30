@@ -148,7 +148,41 @@ async function upsertSubscription(
   if (error) throw new Error(`family_subscriptions upsert: ${error.code}`);
 }
 
-/** FIRA red (Faza 3): puni se samo uz FIRA_ENABLED; dupli insert je no-op. */
+/** Razdoblje pretplate s prve stavke racuna (unix sekunde -> ISO). */
+function invoicePeriod(invoice: Stripe.Invoice): { start: string | null; end: string | null } {
+  const line = invoice.lines?.data?.[0] as unknown as
+    | { period?: { start?: number | null; end?: number | null } | null }
+    | undefined;
+  const toIso = (unix: number | null | undefined) =>
+    typeof unix === "number" && unix > 0 ? new Date(unix * 1000).toISOString() : null;
+  return { start: toIso(line?.period?.start), end: toIso(line?.period?.end) };
+}
+
+/** Interval plana: iz price objekta ako postoji, inace iz duljine razdoblja. */
+function invoicePlanInterval(
+  invoice: Stripe.Invoice,
+  period: { start: string | null; end: string | null },
+): "month" | "year" | null {
+  const line = invoice.lines?.data?.[0] as unknown as
+    | {
+        price?: { recurring?: { interval?: string | null } | null } | null;
+        plan?: { interval?: string | null } | null;
+      }
+    | undefined;
+  const direct = line?.price?.recurring?.interval ?? line?.plan?.interval;
+  if (direct === "month" || direct === "year") return direct;
+  if (period.start && period.end) {
+    const days = (Date.parse(period.end) - Date.parse(period.start)) / 86_400_000;
+    return days > 200 ? "year" : "month";
+  }
+  return null;
+}
+
+/**
+ * FIRA red (Faza 3): puni se samo uz FIRA_ENABLED; dupli insert je no-op.
+ * Uz naplatu se odmah spremaju i podaci za izdavanje (kupac, razdoblje,
+ * interval, drzava za OSS prag), pa obrada reda ne ovisi o Stripe API-ju.
+ */
 async function enqueueInvoiceJob(invoice: Stripe.Invoice): Promise<void> {
   if (process.env["FIRA_ENABLED"] !== "true") return;
   if (!invoice.id || !invoice.amount_paid) return;
@@ -160,12 +194,18 @@ async function enqueueInvoiceJob(invoice: Stripe.Invoice): Promise<void> {
         .eq("stripe_customer_id", customerId)
         .maybeSingle()
     : { data: null };
+  const period = invoicePeriod(invoice);
   const { error } = await supabaseAdmin.from("invoice_jobs").insert({
     kind: "invoice",
     stripe_invoice_id: invoice.id,
     amount_total: invoice.amount_paid,
     currency: invoice.currency ?? "eur",
     customer_email: invoice.customer_email,
+    customer_name: invoice.customer_name ?? null,
+    customer_country: invoice.customer_address?.country ?? null,
+    period_start: period.start,
+    period_end: period.end,
+    plan_interval: invoicePlanInterval(invoice, period),
     family_id: subRow?.family_id ?? null,
   });
   if (error && error.code !== "23505") throw new Error(`invoice_jobs insert: ${error.code}`);

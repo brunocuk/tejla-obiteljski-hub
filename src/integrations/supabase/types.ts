@@ -389,12 +389,19 @@ export type Database = {
           attempts: number
           created_at: string
           currency: string
+          customer_country: string | null
           customer_email: string | null
+          customer_name: string | null
           family_id: string | null
           fira_document_id: string | null
+          fira_invoice_number: string | null
+          fira_jir: string | null
           id: string
           kind: string
           last_error: string | null
+          period_end: string | null
+          period_start: string | null
+          plan_interval: string | null
           status: string
           stripe_invoice_id: string
           stripe_refund_id: string | null
@@ -405,12 +412,19 @@ export type Database = {
           attempts?: number
           created_at?: string
           currency?: string
+          customer_country?: string | null
           customer_email?: string | null
+          customer_name?: string | null
           family_id?: string | null
           fira_document_id?: string | null
+          fira_invoice_number?: string | null
+          fira_jir?: string | null
           id?: string
           kind?: string
           last_error?: string | null
+          period_end?: string | null
+          period_start?: string | null
+          plan_interval?: string | null
           status?: string
           stripe_invoice_id: string
           stripe_refund_id?: string | null
@@ -421,12 +435,19 @@ export type Database = {
           attempts?: number
           created_at?: string
           currency?: string
+          customer_country?: string | null
           customer_email?: string | null
+          customer_name?: string | null
           family_id?: string | null
           fira_document_id?: string | null
+          fira_invoice_number?: string | null
+          fira_jir?: string | null
           id?: string
           kind?: string
           last_error?: string | null
+          period_end?: string | null
+          period_start?: string | null
+          plan_interval?: string | null
           status?: string
           stripe_invoice_id?: string
           stripe_refund_id?: string | null

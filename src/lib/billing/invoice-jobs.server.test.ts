@@ -1,0 +1,262 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/*
+ * Obrada reda invoice_jobs s mockanim Supabaseom i FIRA fetchom. Mock baze:
+ * svaki from() lanac snima pozvane metode, a rezultat daje resolver po
+ * tablici koji testovi postavljaju kroz state.resolvers.
+ */
+
+type Call = { method: string; args: unknown[] };
+type Entry = { table: string; calls: Call[] };
+
+const state = {
+  resolvers: {} as Record<string, (calls: Call[]) => { data: unknown; error: unknown }>,
+  log: [] as Entry[],
+};
+
+const CHAIN_METHODS = [
+  "select",
+  "update",
+  "insert",
+  "eq",
+  "in",
+  "is",
+  "not",
+  "or",
+  "lt",
+  "gte",
+  "order",
+  "limit",
+];
+
+function chain(table: string) {
+  const entry: Entry = { table, calls: [] };
+  state.log.push(entry);
+  const resolve = () => {
+    const resolver = state.resolvers[table] ?? (() => ({ data: null, error: null }));
+    return Promise.resolve(resolver(entry.calls));
+  };
+  const proxy: Record<string, unknown> = {};
+  for (const method of CHAIN_METHODS) {
+    proxy[method] = (...args: unknown[]) => {
+      entry.calls.push({ method, args });
+      return proxy;
+    };
+  }
+  proxy["maybeSingle"] = () => {
+    entry.calls.push({ method: "maybeSingle", args: [] });
+    return resolve();
+  };
+  proxy["then"] = (onOk: (v: unknown) => unknown, onErr: (e: unknown) => unknown) =>
+    resolve().then(onOk, onErr);
+  return proxy;
+}
+
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: { from: (table: string) => chain(table) },
+}));
+
+const { processInvoiceJobs } = await import("./invoice-jobs.server");
+
+function has(calls: Call[], method: string, firstArg?: unknown): boolean {
+  return calls.some(
+    (c) => c.method === method && (firstArg === undefined || c.args[0] === firstArg),
+  );
+}
+
+function baseJob(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "job-1",
+    kind: "invoice",
+    status: "pending",
+    attempts: 0,
+    stripe_invoice_id: "in_1",
+    stripe_refund_id: null,
+    amount_total: 799,
+    currency: "eur",
+    customer_email: "kupac@example.com",
+    customer_name: "Marija Marić",
+    customer_country: "HR",
+    period_start: "2026-11-30T09:00:00.000Z",
+    period_end: "2026-12-30T09:00:00.000Z",
+    plan_interval: "month",
+    fira_document_id: null,
+    fira_invoice_number: null,
+    family_id: null,
+    ...overrides,
+  };
+}
+
+/** Resolver za invoice_jobs: grana po obliku upita. */
+function jobsResolver(opts: {
+  candidates?: Record<string, unknown>[];
+  issuedDocs?: Record<string, unknown>[];
+  updates?: { id: unknown; fields: Record<string, unknown> }[];
+  inserts?: Record<string, unknown>[];
+}) {
+  return (calls: Call[]) => {
+    if (has(calls, "insert")) {
+      const row = calls.find((c) => c.method === "insert")!.args[0] as Record<string, unknown>;
+      (opts.inserts ?? []).push(row);
+      return { data: null, error: null };
+    }
+    if (has(calls, "update")) {
+      const fields = calls.find((c) => c.method === "update")!.args[0] as Record<string, unknown>;
+      const idEq = calls.find((c) => c.method === "eq" && c.args[0] === "id");
+      (opts.updates ?? []).push({ id: idEq?.args[1], fields });
+      /* claim (update + maybeSingle) mora vratiti red da obrada krene */
+      return { data: { id: idEq?.args[1] }, error: null };
+    }
+    if (has(calls, "or")) return { data: opts.candidates ?? [], error: null };
+    if (has(calls, "eq", "stripe_invoice_id")) return { data: opts.issuedDocs ?? [], error: null };
+    if (has(calls, "select", "kind, amount_total, customer_country")) {
+      return { data: [], error: null };
+    }
+    return { data: [], error: null };
+  };
+}
+
+beforeEach(() => {
+  state.log.length = 0;
+  state.resolvers = {};
+  vi.stubEnv("FIRA_ENABLED", "true");
+  vi.stubEnv("FIRA_API_KEY", "test-kljuc");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe("processInvoiceJobs", () => {
+  it("is a no-op while FIRA is disabled", async () => {
+    vi.stubEnv("FIRA_ENABLED", "false");
+    const result = await processInvoiceJobs();
+    expect(result.processed).toBe(0);
+    expect(state.log).toHaveLength(0);
+  });
+
+  it("issues an invoice job and stores FIRA document data", async () => {
+    const updates: { id: unknown; fields: Record<string, unknown> }[] = [];
+    state.resolvers["invoice_jobs"] = jobsResolver({ candidates: [baseJob()], updates });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ id: 42, invoiceNumber: "1-F1-1", jir: null }), {
+          status: 200,
+        }),
+      ),
+    );
+
+    const result = await processInvoiceJobs();
+    expect(result.processed).toBe(1);
+    expect(result.issued).toEqual(["job-1"]);
+    const issuedUpdate = updates.find((u) => u.fields["status"] === "issued");
+    expect(issuedUpdate).toBeTruthy();
+    expect(issuedUpdate!.fields).toMatchObject({
+      fira_document_id: "42",
+      fira_invoice_number: "1-F1-1",
+    });
+  });
+
+  it("marks the job failed and counts the attempt when FIRA rejects it", async () => {
+    const updates: { id: unknown; fields: Record<string, unknown> }[] = [];
+    state.resolvers["invoice_jobs"] = jobsResolver({ candidates: [baseJob()], updates });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("greska", { status: 500 })));
+
+    const result = await processInvoiceJobs();
+    expect(result.failed).toHaveLength(1);
+    const failedUpdate = updates.find((u) => u.fields["status"] === "failed");
+    expect(failedUpdate!.fields).toMatchObject({ attempts: 1 });
+    expect(String(failedUpdate!.fields["last_error"])).toContain("500");
+  });
+
+  it("keeps a storno waiting until the original document is issued", async () => {
+    const updates: { id: unknown; fields: Record<string, unknown> }[] = [];
+    state.resolvers["invoice_jobs"] = jobsResolver({
+      candidates: [baseJob({ id: "job-s", kind: "storno", stripe_refund_id: "re_1" })],
+      issuedDocs: [],
+      updates,
+    });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await processInvoiceJobs();
+    expect(result.waiting).toEqual(["job-s"]);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(updates.some((u) => u.fields["status"] === "pending")).toBe(true);
+  });
+
+  it("issues a storno and enqueues a reissue for the retained amount", async () => {
+    const updates: { id: unknown; fields: Record<string, unknown> }[] = [];
+    const inserts: Record<string, unknown>[] = [];
+    state.resolvers["invoice_jobs"] = jobsResolver({
+      candidates: [
+        baseJob({ id: "job-s", kind: "storno", stripe_refund_id: "re_1", amount_total: 300 }),
+      ],
+      issuedDocs: [
+        baseJob({
+          id: "job-orig",
+          status: "issued",
+          amount_total: 799,
+          fira_document_id: "42",
+          fira_invoice_number: "1-F1-1",
+        }),
+      ],
+      updates,
+      inserts,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ id: 43 }), { status: 200 })),
+    );
+
+    const result = await processInvoiceJobs();
+    expect(result.issued).toEqual(["job-s"]);
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0]).toMatchObject({
+      kind: "reissue",
+      stripe_invoice_id: "in_1",
+      stripe_refund_id: "re_1",
+      amount_total: 499,
+      customer_email: "kupac@example.com",
+      plan_interval: "month",
+    });
+  });
+
+  it("does not enqueue a reissue after a full refund", async () => {
+    const inserts: Record<string, unknown>[] = [];
+    state.resolvers["invoice_jobs"] = jobsResolver({
+      candidates: [
+        baseJob({ id: "job-s", kind: "storno", stripe_refund_id: "re_1", amount_total: 799 }),
+      ],
+      issuedDocs: [
+        baseJob({ id: "job-orig", status: "issued", amount_total: 799, fira_document_id: "42" }),
+      ],
+      inserts,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ id: 44 }), { status: 200 })),
+    );
+
+    const result = await processInvoiceJobs();
+    expect(result.issued).toEqual(["job-s"]);
+    expect(inserts).toHaveLength(0);
+  });
+
+  it("treats a FIRA duplicate (already created) as issued", async () => {
+    const updates: { id: unknown; fields: Record<string, unknown> }[] = [];
+    state.resolvers["invoice_jobs"] = jobsResolver({ candidates: [baseJob()], updates });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response("Invoice for this order already created.", { status: 400 }),
+      ),
+    );
+
+    const result = await processInvoiceJobs();
+    expect(result.issued).toEqual(["job-1"]);
+    expect(updates.some((u) => u.fields["status"] === "issued")).toBe(true);
+  });
+});

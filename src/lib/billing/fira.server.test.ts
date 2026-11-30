@@ -1,0 +1,181 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  buildInvoicePayload,
+  buildStornoPayload,
+  createFiraDocument,
+  formatHrDate,
+  lineItemName,
+  webshopOrderIdFor,
+  type InvoiceJobRow,
+} from "./fira.server";
+
+function job(overrides: Partial<InvoiceJobRow> = {}): InvoiceJobRow {
+  return {
+    id: "job-1",
+    kind: "invoice",
+    stripe_invoice_id: "in_test_1",
+    stripe_refund_id: null,
+    amount_total: 799,
+    currency: "eur",
+    customer_email: "kupac@example.com",
+    customer_name: "Marija Marić",
+    customer_country: "HR",
+    period_start: "2026-11-30T09:00:00.000Z",
+    period_end: "2026-12-30T09:00:00.000Z",
+    plan_interval: "month",
+    fira_document_id: null,
+    fira_invoice_number: null,
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  vi.stubEnv("FIRA_API_KEY", "test-kljuc");
+  vi.unstubAllGlobals();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe("webshopOrderIdFor", () => {
+  it("is deterministic and a safe JSON integer", () => {
+    const a = webshopOrderIdFor("in_test_1");
+    expect(webshopOrderIdFor("in_test_1")).toBe(a);
+    expect(webshopOrderIdFor("in_test_2")).not.toBe(a);
+    expect(Number.isSafeInteger(a)).toBe(true);
+    expect(a).toBeGreaterThan(0);
+  });
+});
+
+describe("payload builders", () => {
+  it("builds a B2C card invoice without VAT (clause lives in FIRA settings)", () => {
+    vi.stubEnv("FIRA_DOCUMENT_MODE", "fiskalni");
+    const payload = buildInvoicePayload(job());
+    expect(payload).toMatchObject({
+      invoiceType: "FISKALNI_RAČUN",
+      paymentType: "KARTICA",
+      b2bClient: false,
+      currency: "EUR",
+      taxesIncluded: true,
+      taxValue: 0,
+      brutto: 7.99,
+      netto: 7.99,
+      webshopOrderNumber: "in_test_1",
+    });
+    const line = (payload["lineItems"] as Record<string, unknown>[])[0]!;
+    expect(line).toMatchObject({ price: 7.99, quantity: 1, taxRate: 0 });
+    expect(line["name"]).toBe("Tejla pretplata, mjesečna (od 30.11.2026. do 30.12.2026.)");
+    expect(payload["billingAddress"]).toMatchObject({
+      name: "Marija Marić",
+      email: "kupac@example.com",
+      country: "HR",
+    });
+  });
+
+  it("defaults to PONUDA mode for the testing phase", () => {
+    const payload = buildInvoicePayload(job());
+    expect(payload["invoiceType"]).toBe("PONUDA");
+  });
+
+  it("labels yearly plans and survives missing period data", () => {
+    const payload = buildInvoicePayload(
+      job({ plan_interval: "year", period_start: null, period_end: null, amount_total: 6999 }),
+    );
+    const line = (payload["lineItems"] as Record<string, unknown>[])[0]!;
+    expect(line["name"]).toBe("Tejla pretplata, godišnja");
+    expect(payload["brutto"]).toBe(69.99);
+  });
+
+  it("builds a storno with negative amounts referencing the original number", () => {
+    vi.stubEnv("FIRA_DOCUMENT_MODE", "fiskalni");
+    const payload = buildStornoPayload(
+      job({ kind: "storno", stripe_refund_id: "re_1", amount_total: 799 }),
+      { fira_invoice_number: "12-F1-1" },
+    );
+    expect(payload).toMatchObject({
+      invoiceType: "FISKALNI_STORNO_RAČUN",
+      webshopOrderNumber: "STORNO 12-F1-1",
+      brutto: -7.99,
+      netto: -7.99,
+    });
+    const line = (payload["lineItems"] as Record<string, unknown>[])[0]!;
+    expect(line["price"]).toBe(-7.99);
+  });
+
+  it("reissue gets its own idempotency key and order number", () => {
+    const invoicePayload = buildInvoicePayload(job());
+    const reissuePayload = buildInvoicePayload(
+      job({ kind: "reissue", stripe_refund_id: "re_1", amount_total: 499 }),
+    );
+    expect(reissuePayload["webshopOrderId"]).not.toBe(invoicePayload["webshopOrderId"]);
+    expect(reissuePayload["webshopOrderNumber"]).toBe("in_test_1-R");
+  });
+});
+
+describe("formatHrDate", () => {
+  it("formats in Europe/Zagreb", () => {
+    expect(formatHrDate("2026-01-01T00:30:00.000Z")).toBe("1.1.2026.");
+  });
+});
+
+describe("lineItemName", () => {
+  it("falls back to monthly when the interval is unknown", () => {
+    expect(lineItemName(job({ plan_interval: null, period_start: null, period_end: null }))).toBe(
+      "Tejla pretplata, mjesečna",
+    );
+  });
+});
+
+describe("createFiraDocument", () => {
+  it("returns document data on 200", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ id: 145266, invoiceNumber: "17-1-1", jir: "jir-1" }), {
+        status: 200,
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await createFiraDocument({ invoiceType: "PONUDA" });
+    expect(result).toEqual({
+      ok: true,
+      id: "145266",
+      invoiceNumber: "17-1-1",
+      jir: "jir-1",
+      duplicate: false,
+    });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://app.fira.finance/api/v1/webshop/order/custom");
+    expect((init.headers as Record<string, string>)["FIRA-Api-Key"]).toBe("test-kljuc");
+  });
+
+  it("treats FIRA idempotency conflict as a duplicate success", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response("Invoice for this order already created. This webshop order is already present.", {
+          status: 400,
+        }),
+      ),
+    );
+    const result = await createFiraDocument({});
+    expect(result).toMatchObject({ ok: true, duplicate: true });
+  });
+
+  it("retries once on 409 (invoice number collision)", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("conflict", { status: 409 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 7 }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await createFiraDocument({});
+    expect(result).toMatchObject({ ok: true, id: "7" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("fails loudly on other errors", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Webshop settings are incomplete", { status: 400 })));
+    const result = await createFiraDocument({});
+    expect(result).toMatchObject({ ok: false, status: 400 });
+  });
+});
