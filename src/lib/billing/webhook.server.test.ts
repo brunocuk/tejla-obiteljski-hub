@@ -10,7 +10,24 @@ const state = {
   eventDeletes: [] as string[],
   invoiceJobs: [] as UpsertRow[],
   lookupFamilyByCustomer: null as string | null,
+  chargeInvoiceId: null as string | null,
+  invoicePayments: [] as { invoice: string }[],
 };
+
+/* getStripe se mocka: potpis ide kroz pravi webhooks modul, a mrezni pozivi
+   (charges/invoicePayments za refund.created put) kroz stanje testa. */
+vi.mock("./stripe.server", () => ({
+  getStripe: () => ({
+    webhooks: stripeForSigning.webhooks,
+    charges: { retrieve: async () => ({ invoice: state.chargeInvoiceId }) },
+    invoicePayments: { list: async () => ({ data: state.invoicePayments }) },
+    subscriptions: {
+      retrieve: async (id: string) => {
+        throw new Error(`subscriptions.retrieve nije mockan (${id})`);
+      },
+    },
+  }),
+}));
 
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
@@ -103,6 +120,8 @@ beforeEach(() => {
   state.eventDeletes = [];
   state.invoiceJobs = [];
   state.lookupFamilyByCustomer = null;
+  state.chargeInvoiceId = null;
+  state.invoicePayments = [];
 });
 
 afterEach(() => {
@@ -284,6 +303,63 @@ describe("handleStripeWebhookRequest", () => {
       period_end: new Date(1767168000 * 1000).toISOString(),
       plan_interval: "month",
     });
+  });
+
+  it("enqueues a storno job from refund.created via the invoice_payments link", async () => {
+    vi.stubEnv("FIRA_ENABLED", "true");
+    /* basil: charge nema invoice referencu, racun se nalazi preko payment intenta */
+    state.chargeInvoiceId = null;
+    state.invoicePayments = [{ invoice: "in_ref_1" }];
+    const res = await handleStripeWebhookRequest(
+      signedRequest({
+        id: "evt_refund_1",
+        object: "event",
+        type: "refund.created",
+        data: {
+          object: {
+            id: "re_1",
+            object: "refund",
+            amount: 300,
+            currency: "eur",
+            status: "succeeded",
+            charge: "ch_1",
+            payment_intent: "pi_1",
+          },
+        },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(state.invoiceJobs).toHaveLength(1);
+    expect(state.invoiceJobs[0]).toMatchObject({
+      kind: "storno",
+      stripe_invoice_id: "in_ref_1",
+      stripe_refund_id: "re_1",
+      amount_total: 300,
+    });
+  });
+
+  it("skips refunds that have no linked invoice", async () => {
+    vi.stubEnv("FIRA_ENABLED", "true");
+    const res = await handleStripeWebhookRequest(
+      signedRequest({
+        id: "evt_refund_2",
+        object: "event",
+        type: "refund.created",
+        data: {
+          object: {
+            id: "re_2",
+            object: "refund",
+            amount: 300,
+            currency: "eur",
+            status: "succeeded",
+            charge: "ch_2",
+            payment_intent: "pi_2",
+          },
+        },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(state.invoiceJobs).toHaveLength(0);
   });
 
   it("derives a yearly interval from the period length when price data is absent", async () => {

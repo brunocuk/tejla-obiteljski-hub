@@ -100,6 +100,10 @@ async function handleEvent(stripe: Stripe, event: Stripe.Event): Promise<void> {
       await enqueueStornoJobs(event.data.object);
       return;
     }
+    case "refund.created": {
+      await enqueueStornoFromRefund(stripe, event.data.object as Stripe.Refund);
+      return;
+    }
     default:
       return;
   }
@@ -210,6 +214,60 @@ async function enqueueInvoiceJob(invoice: Stripe.Invoice): Promise<void> {
     family_id: subRow?.family_id ?? null,
   });
   if (error && error.code !== "23505") throw new Error(`invoice_jobs insert: ${error.code}`);
+}
+
+/**
+ * Primarni put za povrate (basil API): charge vise NE nosi refunds listu ni
+ * invoice referencu (E2E nalaz 30.11.), pa se racun pronalazi kroz
+ * invoice_payments vezu payment_intenta. charge.refunded handler ispod
+ * ostaje kao legacy fallback za starije oblike; dupli upis sprjecava
+ * partial unique indeks na stripe_refund_id.
+ */
+async function enqueueStornoFromRefund(stripe: Stripe, refund: Stripe.Refund): Promise<void> {
+  if (process.env["FIRA_ENABLED"] !== "true") return;
+  if (!refund.id || !refund.amount) return;
+  if (refund.status && refund.status !== "succeeded") return;
+
+  let invoiceId: string | null = null;
+  const chargeId = typeof refund.charge === "string" ? refund.charge : refund.charge?.id;
+  if (chargeId) {
+    try {
+      const charge = await stripe.charges.retrieve(chargeId);
+      invoiceId = legacyChargeInvoiceId(charge);
+    } catch (err) {
+      console.error("STRIPE_REFUND_CHARGE_FETCH", refund.id, (err as Error).message);
+    }
+  }
+  const paymentIntentId =
+    typeof refund.payment_intent === "string" ? refund.payment_intent : refund.payment_intent?.id;
+  if (!invoiceId && paymentIntentId) {
+    const payments = await stripe.invoicePayments.list({
+      payment: { type: "payment_intent", payment_intent: paymentIntentId },
+      limit: 1,
+    });
+    const invoice = payments.data[0]?.invoice;
+    invoiceId = typeof invoice === "string" ? invoice : (invoice?.id ?? null);
+  }
+  if (!invoiceId) {
+    // Povrat bez racuna (npr. jednokratna naplata izvan pretplata): nema storna.
+    console.error("STRIPE_REFUND_NO_INVOICE", refund.id);
+    return;
+  }
+
+  const { error } = await supabaseAdmin.from("invoice_jobs").insert({
+    kind: "storno",
+    stripe_invoice_id: invoiceId,
+    stripe_refund_id: refund.id,
+    amount_total: refund.amount,
+    currency: refund.currency ?? "eur",
+  });
+  if (error && error.code !== "23505") throw new Error(`invoice_jobs storno: ${error.code}`);
+}
+
+function legacyChargeInvoiceId(charge: Stripe.Charge): string | null {
+  const invoice = (charge as unknown as { invoice?: string | { id: string } | null }).invoice;
+  if (typeof invoice === "string") return invoice;
+  return invoice?.id ?? null;
 }
 
 async function enqueueStornoJobs(charge: Stripe.Charge): Promise<void> {
