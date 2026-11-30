@@ -248,7 +248,8 @@ export const Route = createFileRoute("/api/analyze-image")({
         });
 
         if (!res.ok) {
-          console.error("AI_GATEWAY_ERROR", res.status);
+          const { reportServerError } = await import("@/lib/observability.server");
+          await reportServerError("analyze-image", "AI gateway error", res.status);
           if (isPdf && res.status === 400) {
             return Response.json(
               { error: "PDF nije čitljiv. Pošalji drugi PDF ili fotografiju stranice." },

@@ -48,7 +48,8 @@ export async function handleStripeWebhookRequest(request: Request): Promise<Resp
   } catch (err) {
     // Obrada pala nakon upisa: makni zapis da Stripeov retry prodje ponovno.
     await supabaseAdmin.from("stripe_events").delete().eq("id", event.id);
-    console.error("STRIPE_WEBHOOK_HANDLER_ERROR", event.type, (err as Error).message);
+    const { reportServerError } = await import("@/lib/observability.server");
+    await reportServerError("stripe-webhook", `${event.type}: ${(err as Error).message}`, 500);
     return Response.json({ error: "Obrada nije uspjela" }, { status: 500 });
   }
 

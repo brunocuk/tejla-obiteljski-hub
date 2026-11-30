@@ -247,28 +247,13 @@ async function computeThresholds(): Promise<ProcessResult["thresholds"]> {
 /** Upozorenje administratorima nakon ponovljenih neuspjeha (workflow t. 7). */
 async function alertAdmins(job: JobRow, message: string): Promise<void> {
   console.error("[fira-alert] JOB_REPEATEDLY_FAILING", job.id, job.kind, message);
-  const apiKey = process.env["RESEND_API_KEY"];
-  const to = process.env["BILLING_ALERT_EMAIL"];
-  if (!apiKey || !to) return;
-  try {
-    await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: process.env["AUTH_EMAIL_FROM"] ?? "Tejla <noreply@tejla.app>",
-        to: [to],
-        subject: `Tejla racuni: posao ${job.id} pada (${job.kind})`,
-        text: [
-          `Posao u redu za FIRA racune ponovljeno pada (${ALERT_AT}. pokusaj).`,
-          `Vrsta: ${job.kind}`,
-          `Stripe invoice: ${job.stripe_invoice_id}`,
-          `Iznos: ${(job.amount_total / 100).toFixed(2)} ${job.currency.toUpperCase()}`,
-          `Greska: ${message}`,
-          "Red se automatski ponavlja; racun ce biti izdan naknadno cim prodje.",
-        ].join("\n"),
-      }),
-    });
-  } catch (err) {
-    console.error("[fira-alert] MAIL_FAILED", (err as Error).message);
-  }
+  const { sendAdminAlert } = await import("@/lib/observability.server");
+  await sendAdminAlert(`Tejla racuni: posao ${job.id} pada (${job.kind})`, [
+    `Posao u redu za FIRA racune ponovljeno pada (${ALERT_AT}. pokusaj).`,
+    `Vrsta: ${job.kind}`,
+    `Stripe invoice: ${job.stripe_invoice_id}`,
+    `Iznos: ${(job.amount_total / 100).toFixed(2)} ${job.currency.toUpperCase()}`,
+    `Greska: ${message}`,
+    "Red se automatski ponavlja; racun ce biti izdan naknadno cim prodje.",
+  ]);
 }

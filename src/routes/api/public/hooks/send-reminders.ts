@@ -91,7 +91,8 @@ export const Route = createFileRoute("/api/public/hooks/send-reminders")({
           .limit(100);
 
         if (error) {
-          console.error("reminder fetch failed", error.message);
+          const { reportServerError } = await import("@/lib/observability.server");
+          await reportServerError("send-reminders", `reminder fetch failed: ${error.message}`, 500);
           return Response.json({ error: "fetch failed" }, { status: 500 });
         }
 
@@ -251,7 +252,10 @@ export const Route = createFileRoute("/api/public/hooks/send-reminders")({
         console.log(
           `[send-reminders] done: due=${reminders.length} attempted=${attempted} sent=${sent} failed=${failed}`,
         );
-        return Response.json({ processed: reminders.length, recurring, attempted, sent, failed });
+        const summary = { processed: reminders.length, recurring, attempted, sent, failed };
+        const { heartbeat } = await import("@/lib/observability.server");
+        await heartbeat("send-reminders", summary);
+        return Response.json(summary);
       },
     },
   },

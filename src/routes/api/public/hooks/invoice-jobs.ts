@@ -14,6 +14,12 @@ export const Route = createFileRoute("/api/public/hooks/invoice-jobs")({
         if (rejected) return rejected;
         const { processInvoiceJobs } = await import("@/lib/billing/invoice-jobs.server");
         const result = await processInvoiceJobs();
+        const { heartbeat } = await import("@/lib/observability.server");
+        await heartbeat("invoice-jobs", {
+          processed: result.processed,
+          issued: result.issued.length,
+          failed: result.failed.length,
+        });
         return Response.json(result);
       },
     },

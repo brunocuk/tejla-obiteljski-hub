@@ -318,7 +318,8 @@ export async function handleAuthEmailRequest(request: Request): Promise<Response
       ...(email.replyTo ? { replyTo: email.replyTo } : {}),
     });
   } catch (error) {
-    console.error("[auth-email] send failed:", error);
+    const { reportServerError } = await import("@/lib/observability.server");
+    await reportServerError("auth-email", `send failed: ${(error as Error).message}`, 500);
     return Response.json({ error: "Failed to send email" }, { status: 500 });
   }
 

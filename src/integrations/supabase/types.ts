@@ -35,6 +35,51 @@ export type Database = {
         }
         Relationships: []
       }
+      app_errors: {
+        Row: {
+          created_at: string
+          id: string
+          message: string
+          scope: string
+          status: number | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          message: string
+          scope: string
+          status?: number | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          message?: string
+          scope?: string
+          status?: number | null
+        }
+        Relationships: []
+      }
+      cron_heartbeats: {
+        Row: {
+          last_ok_at: string
+          last_result: Json | null
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          last_ok_at?: string
+          last_result?: Json | null
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          last_ok_at?: string
+          last_result?: Json | null
+          name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       account_deletion_requests: {
         Row: {
           completed_at: string | null

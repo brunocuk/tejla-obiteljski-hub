@@ -1,0 +1,111 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  heartbeats: [] as { name: string; last_ok_at: string }[],
+  errors: [] as { scope: string }[],
+  deletes: [] as string[],
+  alerts: [] as { subject: string; lines: string[] }[],
+  alertResult: true,
+}));
+
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: {
+    from: (table: string) => {
+      if (table === "cron_heartbeats") {
+        return { select: async () => ({ data: mocks.heartbeats, error: null }) };
+      }
+      if (table === "app_errors") {
+        return {
+          select: () => ({
+            gte: () => ({ limit: async () => ({ data: mocks.errors, error: null }) }),
+          }),
+          delete: () => ({
+            lt: async (_col: string, edge: string) => {
+              mocks.deletes.push(edge);
+              return { error: null };
+            },
+          }),
+        };
+      }
+      throw new Error(`unexpected table ${table}`);
+    },
+  },
+}));
+
+vi.mock("./observability.server", () => ({
+  sendAdminAlert: async (subject: string, lines: string[]) => {
+    mocks.alerts.push({ subject, lines });
+    return mocks.alertResult;
+  },
+}));
+
+const { runWatchdog } = await import("./watchdog.server");
+
+function fresh(): string {
+  return new Date(Date.now() - 60_000).toISOString();
+}
+function old(): string {
+  return new Date(Date.now() - 2 * 60 * 60_000).toISOString();
+}
+
+beforeEach(() => {
+  mocks.heartbeats = [];
+  mocks.errors = [];
+  mocks.deletes = [];
+  mocks.alerts = [];
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("runWatchdog", () => {
+  it("is quiet when everything beats freshly", async () => {
+    mocks.heartbeats = [
+      { name: "send-reminders", last_ok_at: fresh() },
+      { name: "tejla-messages", last_ok_at: fresh() },
+    ];
+    const result = await runWatchdog();
+    expect(result.ok).toBe(true);
+    expect(result.stale).toEqual([]);
+    expect(mocks.alerts).toHaveLength(0);
+    expect(mocks.deletes).toHaveLength(1);
+  });
+
+  it("alerts on a stale and on a missing heartbeat", async () => {
+    mocks.heartbeats = [{ name: "send-reminders", last_ok_at: old() }];
+    const result = await runWatchdog();
+    expect(result.ok).toBe(false);
+    expect(result.stale.map((s) => s.name).sort()).toEqual(["send-reminders", "tejla-messages"]);
+    expect(mocks.alerts).toHaveLength(1);
+    expect(mocks.alerts[0]!.subject).toContain("cron ne radi");
+    expect(mocks.alerts[0]!.lines.join("\n")).toContain("NIKAD");
+  });
+
+  it("checks invoice-jobs only when FIRA is enabled", async () => {
+    mocks.heartbeats = [
+      { name: "send-reminders", last_ok_at: fresh() },
+      { name: "tejla-messages", last_ok_at: fresh() },
+    ];
+    const without = await runWatchdog();
+    expect(without.ok).toBe(true);
+
+    vi.stubEnv("FIRA_ENABLED", "true");
+    const withFira = await runWatchdog();
+    expect(withFira.stale.map((s) => s.name)).toEqual(["invoice-jobs"]);
+  });
+
+  it("sends the daily digest with error counts even when all is well", async () => {
+    mocks.heartbeats = [
+      { name: "send-reminders", last_ok_at: fresh() },
+      { name: "tejla-messages", last_ok_at: fresh() },
+    ];
+    mocks.errors = [{ scope: "transcribe" }, { scope: "transcribe" }, { scope: "auth-email" }];
+    const result = await runWatchdog({ digest: true });
+    expect(result.ok).toBe(true);
+    expect(result.errors24h).toEqual({ transcribe: 2, "auth-email": 1 });
+    expect(mocks.alerts).toHaveLength(1);
+    expect(mocks.alerts[0]!.subject).toContain("dnevni pregled");
+    expect(mocks.alerts[0]!.lines.join("\n")).toContain("transcribe: 2");
+  });
+});

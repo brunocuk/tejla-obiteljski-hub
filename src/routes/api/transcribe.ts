@@ -67,7 +67,8 @@ export const Route = createFileRoute("/api/transcribe")({
           });
 
           if (!res.ok) {
-            console.error("TRANSCRIPTION_ERROR", res.status);
+            const { reportServerError } = await import("@/lib/observability.server");
+            await reportServerError("transcribe", "transcription error", res.status);
             return { ok: false as const, status: res.status };
           }
           const json = (await res.json()) as { text?: string };

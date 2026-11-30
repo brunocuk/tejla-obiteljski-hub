@@ -49,9 +49,9 @@ describe("assignment push payload is privacy-safe", () => {
 });
 
 describe("server logs carry no user content", () => {
-  it("AI gateway errors log only a code and status", () => {
-    expect(analyze).toContain('console.error("AI_GATEWAY_ERROR", res.status)');
-    expect(analyze).not.toContain('console.error("AI gateway error"');
+  it("AI gateway errors log only a fixed text and status", () => {
+    expect(analyze).toContain('reportServerError("analyze-image", "AI gateway error", res.status)');
+    expect(analyze).not.toContain("await res.text()");
   });
 
   it("AI parse failures do not log the model output", () => {
@@ -60,7 +60,7 @@ describe("server logs carry no user content", () => {
   });
 
   it("transcription errors do not log the provider body", () => {
-    expect(transcribe).toContain('console.error("TRANSCRIPTION_ERROR", res.status)');
+    expect(transcribe).toContain('reportServerError("transcribe", "transcription error", res.status)');
     expect(transcribe).not.toContain("AI transcription error");
   });
 });

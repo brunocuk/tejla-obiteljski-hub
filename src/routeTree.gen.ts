@@ -31,6 +31,7 @@ import { Route as ApiPublicVapidKeyRouteImport } from './routes/api/public/vapid
 import { Route as ApiPublicHooksInvoiceJobsRouteImport } from './routes/api/public/hooks/invoice-jobs'
 import { Route as ApiPublicHooksSendRemindersRouteImport } from './routes/api/public/hooks/send-reminders'
 import { Route as ApiPublicHooksTejlaMessagesRouteImport } from './routes/api/public/hooks/tejla-messages'
+import { Route as ApiPublicHooksWatchdogRouteImport } from './routes/api/public/hooks/watchdog'
 import { Route as LovableEmailAuthPreviewRouteImport } from './routes/lovable/email/auth/preview'
 import { Route as LovableEmailAuthWebhookRouteImport } from './routes/lovable/email/auth/webhook'
 
@@ -146,6 +147,11 @@ const ApiPublicHooksTejlaMessagesRoute =
     path: '/api/public/hooks/tejla-messages',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicHooksWatchdogRoute = ApiPublicHooksWatchdogRouteImport.update({
+  id: '/api/public/hooks/watchdog',
+  path: '/api/public/hooks/watchdog',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LovableEmailAuthPreviewRoute = LovableEmailAuthPreviewRouteImport.update({
   id: '/lovable/email/auth/preview',
   path: '/lovable/email/auth/preview',
@@ -179,6 +185,7 @@ export interface FileRoutesByFullPath {
   '/api/public/hooks/invoice-jobs': typeof ApiPublicHooksInvoiceJobsRoute
   '/api/public/hooks/send-reminders': typeof ApiPublicHooksSendRemindersRoute
   '/api/public/hooks/tejla-messages': typeof ApiPublicHooksTejlaMessagesRoute
+  '/api/public/hooks/watchdog': typeof ApiPublicHooksWatchdogRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
 }
@@ -204,6 +211,7 @@ export interface FileRoutesByTo {
   '/api/public/hooks/invoice-jobs': typeof ApiPublicHooksInvoiceJobsRoute
   '/api/public/hooks/send-reminders': typeof ApiPublicHooksSendRemindersRoute
   '/api/public/hooks/tejla-messages': typeof ApiPublicHooksTejlaMessagesRoute
+  '/api/public/hooks/watchdog': typeof ApiPublicHooksWatchdogRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
 }
@@ -231,6 +239,7 @@ export interface FileRoutesById {
   '/api/public/hooks/invoice-jobs': typeof ApiPublicHooksInvoiceJobsRoute
   '/api/public/hooks/send-reminders': typeof ApiPublicHooksSendRemindersRoute
   '/api/public/hooks/tejla-messages': typeof ApiPublicHooksTejlaMessagesRoute
+  '/api/public/hooks/watchdog': typeof ApiPublicHooksWatchdogRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
 }
@@ -258,6 +267,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/invoice-jobs'
     | '/api/public/hooks/send-reminders'
     | '/api/public/hooks/tejla-messages'
+    | '/api/public/hooks/watchdog'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
   fileRoutesByTo: FileRoutesByTo
@@ -283,6 +293,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/invoice-jobs'
     | '/api/public/hooks/send-reminders'
     | '/api/public/hooks/tejla-messages'
+    | '/api/public/hooks/watchdog'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
   id:
@@ -309,6 +320,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/invoice-jobs'
     | '/api/public/hooks/send-reminders'
     | '/api/public/hooks/tejla-messages'
+    | '/api/public/hooks/watchdog'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
   fileRoutesById: FileRoutesById
@@ -330,6 +342,7 @@ export interface RootRouteChildren {
   ApiPublicHooksInvoiceJobsRoute: typeof ApiPublicHooksInvoiceJobsRoute
   ApiPublicHooksSendRemindersRoute: typeof ApiPublicHooksSendRemindersRoute
   ApiPublicHooksTejlaMessagesRoute: typeof ApiPublicHooksTejlaMessagesRoute
+  ApiPublicHooksWatchdogRoute: typeof ApiPublicHooksWatchdogRoute
   LovableEmailAuthPreviewRoute: typeof LovableEmailAuthPreviewRoute
   LovableEmailAuthWebhookRoute: typeof LovableEmailAuthWebhookRoute
 }
@@ -490,6 +503,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksTejlaMessagesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/watchdog': {
+      id: '/api/public/hooks/watchdog'
+      path: '/api/public/hooks/watchdog'
+      fullPath: '/api/public/hooks/watchdog'
+      preLoaderRoute: typeof ApiPublicHooksWatchdogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/lovable/email/auth/preview': {
       id: '/lovable/email/auth/preview'
       path: '/lovable/email/auth/preview'
@@ -545,6 +565,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicHooksInvoiceJobsRoute: ApiPublicHooksInvoiceJobsRoute,
   ApiPublicHooksSendRemindersRoute: ApiPublicHooksSendRemindersRoute,
   ApiPublicHooksTejlaMessagesRoute: ApiPublicHooksTejlaMessagesRoute,
+  ApiPublicHooksWatchdogRoute: ApiPublicHooksWatchdogRoute,
   LovableEmailAuthPreviewRoute: LovableEmailAuthPreviewRoute,
   LovableEmailAuthWebhookRoute: LovableEmailAuthWebhookRoute,
 }
