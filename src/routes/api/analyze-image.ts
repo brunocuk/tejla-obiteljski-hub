@@ -103,6 +103,11 @@ export const Route = createFileRoute("/api/analyze-image")({
           return Response.json({ error: PAYMENT_REQUIRED_MESSAGE }, { status: 402 });
         }
 
+        const { consumeAiQuota, AI_LIMIT_MESSAGE } = await import("@/lib/ai-rate-limit.server");
+        if (!(await consumeAiQuota(userId))) {
+          return Response.json({ error: AI_LIMIT_MESSAGE }, { status: 429 });
+        }
+
         const contentLength = Number(request.headers.get("content-length") ?? 0);
         if (contentLength > 24 * 1024 * 1024) {
           return Response.json({ error: "Ulaz je prevelik" }, { status: 413 });

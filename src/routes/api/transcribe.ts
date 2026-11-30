@@ -16,6 +16,11 @@ export const Route = createFileRoute("/api/transcribe")({
           return Response.json({ error: PAYMENT_REQUIRED_MESSAGE }, { status: 402 });
         }
 
+        const { consumeAiQuota, AI_LIMIT_MESSAGE } = await import("@/lib/ai-rate-limit.server");
+        if (!(await consumeAiQuota(userId))) {
+          return Response.json({ error: AI_LIMIT_MESSAGE }, { status: 429 });
+        }
+
         const { transcriptionsTarget } = await import("@/lib/ai-provider.server");
         const target = transcriptionsTarget();
         if (!target) return Response.json({ error: "AI provider not configured" }, { status: 500 });
