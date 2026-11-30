@@ -88,7 +88,7 @@ describe("payload builders", () => {
     expect(payload["brutto"]).toBe(69.99);
   });
 
-  it("builds a storno with negative amounts referencing the original number", () => {
+  it("builds a storno per the FIRA example: negative totals, quantity -1, reference in terms", () => {
     vi.stubEnv("FIRA_DOCUMENT_MODE", "fiskalni");
     const payload = buildStornoPayload(
       job({ kind: "storno", stripe_refund_id: "re_1", amount_total: 799 }),
@@ -96,12 +96,24 @@ describe("payload builders", () => {
     );
     expect(payload).toMatchObject({
       invoiceType: "FISKALNI_STORNO_RAČUN",
-      webshopOrderNumber: "STORNO 12-F1-1",
+      webshopOrderNumber: "in_test_1-STORNO",
       brutto: -7.99,
       netto: -7.99,
     });
     const line = (payload["lineItems"] as Record<string, unknown>[])[0]!;
-    expect(line["price"]).toBe(-7.99);
+    expect(line).toMatchObject({ price: 7.99, quantity: -1 });
+    expect(String(payload["termsHR"])).toContain("Storno računa br. 12-F1-1");
+    expect(String(payload["termsHR"])).toContain("čl. 90. st. 1.");
+    expect(String(payload["internalNote"])).toContain("re_1");
+  });
+
+  it("puts the small-taxpayer clause on every invoice PDF via termsHR", () => {
+    const payload = buildInvoicePayload(job());
+    expect(String(payload["termsHR"])).toContain("čl. 90. st. 1. Zakona o PDV-u");
+    const reissue = buildInvoicePayload(
+      job({ kind: "reissue", stripe_refund_id: "re_1", amount_total: 499 }),
+    );
+    expect(String(reissue["termsHR"])).toContain("Novi račun za zadržani iznos");
   });
 
   it("reissue gets its own idempotency key and order number", () => {

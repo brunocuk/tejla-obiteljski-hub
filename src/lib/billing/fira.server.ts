@@ -107,6 +107,11 @@ export function lineItemName(job: InvoiceJobRow): string {
 
 type FiraPayload = Record<string, unknown>;
 
+/* Tekst na PDF-u (termsHR): obrt je izvan sustava PDV-a, klauzula po uputi
+   racunovotkinje (cl. 90. st. 1., potvrdjeno 27.11.2026.). */
+export const PDV_KLAUZULA =
+  "Porez na dodanu vrijednost nije obračunat temeljem čl. 90. st. 1. Zakona o PDV-u (mali porezni obveznik).";
+
 function billingAddress(job: InvoiceJobRow): Record<string, unknown> {
   const address: Record<string, unknown> = {
     name: job.customer_name || job.customer_email || "Kupac",
@@ -138,6 +143,10 @@ export function buildInvoicePayload(job: InvoiceJobRow, now = new Date()): FiraP
     taxValue: 0,
     brutto: amount,
     netto: amount,
+    termsHR:
+      job.kind === "reissue"
+        ? `${PDV_KLAUZULA} Novi račun za zadržani iznos nakon storna (povrat ${job.stripe_refund_id ?? ""}).`
+        : PDV_KLAUZULA,
     lineItems: [
       {
         name: lineItemName(job),
@@ -152,13 +161,11 @@ export function buildInvoicePayload(job: InvoiceJobRow, now = new Date()): FiraP
 
 /**
  * Storno izvornog dokumenta (puni ili djelomicni povrat; iznos je iznos
- * povrata). U ponuda modu storno je PONUDA s negativnim iznosom (vjezba
- * toka); u fiskalnom modu FISKALNI_STORNO_RACUN s referencom na izvorni
- * racun kroz webshopOrderNumber.
- *
- * VAZNO prije FIRA_DOCUMENT_MODE=fiskalni: tocan oblik storno payloada
- * provjeriti u FIRA -> Postavke -> Webshop -> Primjeri ("FISKALNI_STORNO_
- * RACUN"), nas arhivirani izvod API dokumentacije taj primjer ne sadrzi.
+ * povrata). Po FIRA specu (openapi-spec-full.yaml): storno je SAMOSTALAN
+ * dokument, iznosi se salju kako jesu a predznak se forsira negativan;
+ * primjer salje pozitivnu cijenu uz quantity -1. Referenca na izvorni racun
+ * NIJE strukturna: ide na PDF kroz termsHR, interno kroz internalNote.
+ * U ponuda modu storno je PONUDA (vjezba toka bez fiskalizacije).
  */
 export function buildStornoPayload(
   job: InvoiceJobRow,
@@ -170,22 +177,24 @@ export function buildStornoPayload(
   const reference = original.fira_invoice_number ?? job.stripe_invoice_id;
   return {
     webshopOrderId: webshopOrderIdFor(`storno:${job.stripe_refund_id}`),
-    webshopOrderNumber: `STORNO ${reference}`,
+    webshopOrderNumber: `${job.stripe_invoice_id}-STORNO`,
     invoiceType: mode === "fiskalni" ? "FISKALNI_STORNO_RAČUN" : "PONUDA",
     paymentType: "KARTICA",
     b2bClient: false,
     currency: "EUR",
     taxesIncluded: true,
     createdAt: firaTimestamp(now),
+    internalNote: `Storno zbog Stripe povrata ${job.stripe_refund_id ?? ""} (invoice ${job.stripe_invoice_id})`,
     billingAddress: billingAddress(job),
     taxValue: 0,
     brutto: -amount,
     netto: -amount,
+    termsHR: `Storno računa br. ${reference} zbog povrata. ${PDV_KLAUZULA}`,
     lineItems: [
       {
         name: `Storno: ${lineItemName(job)}`,
-        price: -amount,
-        quantity: 1,
+        price: amount,
+        quantity: -1,
         unit: "kom",
         taxRate: 0,
       },
