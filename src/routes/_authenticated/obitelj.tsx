@@ -19,6 +19,7 @@ import { MemberDataSheet } from "@/components/MemberDataSheet";
 import { DeleteAccountSheet } from "@/components/DeleteAccountSheet";
 import { TejlaMessagesToggle } from "@/components/TejlaMessagesToggle";
 import { SubscriptionCard } from "@/components/SubscriptionCard";
+import { ReferralCard } from "@/components/ReferralCard";
 
 import { removeFamilyMember } from "@/lib/member-data";
 import { clearTejlaLocalData } from "@/lib/account-local";
@@ -516,6 +517,8 @@ function ClanoviPage() {
       })()}
 
       <SubscriptionCard familyId={familyId ?? undefined} isOwner={isOwner} />
+
+      <ReferralCard isAdult={isAdult} />
 
       <TejlaMessagesToggle />
 

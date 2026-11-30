@@ -12,6 +12,7 @@ const state = {
   lookupFamilyByCustomer: null as string | null,
   chargeInvoiceId: null as string | null,
   invoicePayments: [] as { invoice: string }[],
+  firstPaidMarks: [] as UpsertRow[],
 };
 
 /* getStripe se mocka: potpis ide kroz pravi webhooks modul, a mrezni pozivi
@@ -49,6 +50,14 @@ vi.mock("@/integrations/supabase/client.server", () => ({
             state.upserts.push(row);
             return { error: state.upsertError };
           },
+          update: (fields: UpsertRow) => ({
+            eq: () => ({
+              is: async () => {
+                state.firstPaidMarks.push(fields);
+                return { error: null };
+              },
+            }),
+          }),
           select: () => ({
             eq: () => ({
               maybeSingle: async () => ({
@@ -122,6 +131,7 @@ beforeEach(() => {
   state.lookupFamilyByCustomer = null;
   state.chargeInvoiceId = null;
   state.invoicePayments = [];
+  state.firstPaidMarks = [];
 });
 
 afterEach(() => {

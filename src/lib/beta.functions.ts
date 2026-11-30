@@ -10,17 +10,25 @@ export const checkBetaInvite = createServerFn({ method: "POST" })
   });
 
 export const redeemBetaInvite = createServerFn({ method: "POST" })
-  .inputValidator((input: { token: string; email: string; password: string; name: string }) => {
-    const email = String(input?.email ?? "")
-      .trim()
-      .toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Unesi ispravnu e-mail adresu.");
-    const password = String(input?.password ?? "");
-    if (password.length < 8) throw new Error("Lozinka mora imati najmanje 8 znakova.");
-    const name = String(input?.name ?? "").trim();
-    if (!name) throw new Error("Unesi svoje ime.");
-    return { token: String(input?.token ?? ""), email, password, name };
-  })
+  .inputValidator(
+    (input: { token: string; email: string; password: string; name: string; refCode?: string }) => {
+      const email = String(input?.email ?? "")
+        .trim()
+        .toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Unesi ispravnu e-mail adresu.");
+      const password = String(input?.password ?? "");
+      if (password.length < 8) throw new Error("Lozinka mora imati najmanje 8 znakova.");
+      const name = String(input?.name ?? "").trim();
+      if (!name) throw new Error("Unesi svoje ime.");
+      return {
+        token: String(input?.token ?? ""),
+        email,
+        password,
+        name,
+        refCode: String(input?.refCode ?? ""),
+      };
+    },
+  )
   .handler(async ({ data }) => {
     const { redeemBetaInviteServer, normalizeToken } = await import("./beta.server");
     return redeemBetaInviteServer({ ...data, token: normalizeToken(data.token) });

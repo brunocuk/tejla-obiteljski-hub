@@ -80,6 +80,63 @@ export type Database = {
         }
         Relationships: []
       }
+      referral_codes: {
+        Row: {
+          code: string
+          created_at: string
+          user_id: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          user_id: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      referrals: {
+        Row: {
+          code: string
+          credited_at: string | null
+          first_paid_at: string | null
+          id: string
+          referred_user_id: string
+          referrer_user_id: string
+          registered_at: string
+          reward_cents: number | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          credited_at?: string | null
+          first_paid_at?: string | null
+          id?: string
+          referred_user_id: string
+          referrer_user_id: string
+          registered_at?: string
+          reward_cents?: number | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          credited_at?: string | null
+          first_paid_at?: string | null
+          id?: string
+          referred_user_id?: string
+          referrer_user_id?: string
+          registered_at?: string
+          reward_cents?: number | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       account_deletion_requests: {
         Row: {
           completed_at: string | null
@@ -362,6 +419,7 @@ export type Database = {
           enforced: boolean
           enforced_at: string | null
           id: boolean
+          referral_reward_cents: number
           trial_days: number
           updated_at: string
         }
@@ -369,6 +427,7 @@ export type Database = {
           enforced?: boolean
           enforced_at?: string | null
           id?: boolean
+          referral_reward_cents?: number
           trial_days?: number
           updated_at?: string
         }
@@ -376,6 +435,7 @@ export type Database = {
           enforced?: boolean
           enforced_at?: string | null
           id?: boolean
+          referral_reward_cents?: number
           trial_days?: number
           updated_at?: string
         }
@@ -387,6 +447,7 @@ export type Database = {
           created_at: string
           current_period_end: string | null
           family_id: string
+          first_paid_at: string | null
           price_id: string | null
           status: string
           stripe_customer_id: string
@@ -400,6 +461,7 @@ export type Database = {
           created_at?: string
           current_period_end?: string | null
           family_id: string
+          first_paid_at?: string | null
           price_id?: string | null
           status?: string
           stripe_customer_id: string
@@ -413,6 +475,7 @@ export type Database = {
           created_at?: string
           current_period_end?: string | null
           family_id?: string
+          first_paid_at?: string | null
           price_id?: string | null
           status?: string
           stripe_customer_id?: string

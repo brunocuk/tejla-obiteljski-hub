@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { checkBetaInvite, redeemBetaInvite } from "@/lib/beta.functions";
+import { clearReferralCode, readReferralCode } from "@/lib/referral-client";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/beta-invite/$token")({
@@ -56,7 +57,9 @@ function BetaInvitePage() {
     }
     setBusy(true);
     try {
-      const res = await redeem({ data: { token, email: email.trim(), password, name } });
+      const res = await redeem({
+        data: { token, email: email.trim(), password, name, refCode: readReferralCode() },
+      });
       if (!res.ok) {
         if ("existing" in res && res.existing) {
           setError("Račun s ovim e-mailom već postoji. Prijavi se svojim postojećim računom.");
@@ -65,6 +68,7 @@ function BetaInvitePage() {
         setState(res.state);
         return;
       }
+      clearReferralCode();
       const { error: signInError } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,

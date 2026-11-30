@@ -25,6 +25,7 @@ import { Route as ApiAuthEmailRouteImport } from './routes/api/auth-email'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe-webhook'
 import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
 import { Route as BetaInviteTokenRouteImport } from './routes/beta-invite.$token'
+import { Route as PreporukaCodeRouteImport } from './routes/preporuka.$code'
 import { Route as ApiBillingCheckoutRouteImport } from './routes/api/billing/checkout'
 import { Route as ApiBillingPortalRouteImport } from './routes/api/billing/portal'
 import { Route as ApiPublicVapidKeyRouteImport } from './routes/api/public/vapid-key'
@@ -114,6 +115,11 @@ const BetaInviteTokenRoute = BetaInviteTokenRouteImport.update({
   path: '/beta-invite/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PreporukaCodeRoute = PreporukaCodeRouteImport.update({
+  id: '/preporuka/$code',
+  path: '/preporuka/$code',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiBillingCheckoutRoute = ApiBillingCheckoutRouteImport.update({
   id: '/api/billing/checkout',
   path: '/api/billing/checkout',
@@ -179,6 +185,7 @@ export interface FileRoutesByFullPath {
   '/api/stripe-webhook': typeof ApiStripeWebhookRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/beta-invite/$token': typeof BetaInviteTokenRoute
+  '/preporuka/$code': typeof PreporukaCodeRoute
   '/api/billing/checkout': typeof ApiBillingCheckoutRoute
   '/api/billing/portal': typeof ApiBillingPortalRoute
   '/api/public/vapid-key': typeof ApiPublicVapidKeyRoute
@@ -204,6 +211,7 @@ export interface FileRoutesByTo {
   '/api/stripe-webhook': typeof ApiStripeWebhookRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/beta-invite/$token': typeof BetaInviteTokenRoute
+  '/preporuka/$code': typeof PreporukaCodeRoute
   '/': typeof AuthenticatedIndexRoute
   '/api/billing/checkout': typeof ApiBillingCheckoutRoute
   '/api/billing/portal': typeof ApiBillingPortalRoute
@@ -232,6 +240,7 @@ export interface FileRoutesById {
   '/api/stripe-webhook': typeof ApiStripeWebhookRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/beta-invite/$token': typeof BetaInviteTokenRoute
+  '/preporuka/$code': typeof PreporukaCodeRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/api/billing/checkout': typeof ApiBillingCheckoutRoute
   '/api/billing/portal': typeof ApiBillingPortalRoute
@@ -261,6 +270,7 @@ export interface FileRouteTypes {
     | '/api/stripe-webhook'
     | '/api/transcribe'
     | '/beta-invite/$token'
+    | '/preporuka/$code'
     | '/api/billing/checkout'
     | '/api/billing/portal'
     | '/api/public/vapid-key'
@@ -286,6 +296,7 @@ export interface FileRouteTypes {
     | '/api/stripe-webhook'
     | '/api/transcribe'
     | '/beta-invite/$token'
+    | '/preporuka/$code'
     | '/'
     | '/api/billing/checkout'
     | '/api/billing/portal'
@@ -313,6 +324,7 @@ export interface FileRouteTypes {
     | '/api/stripe-webhook'
     | '/api/transcribe'
     | '/beta-invite/$token'
+    | '/preporuka/$code'
     | '/_authenticated/'
     | '/api/billing/checkout'
     | '/api/billing/portal'
@@ -336,6 +348,7 @@ export interface RootRouteChildren {
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
   ApiTranscribeRoute: typeof ApiTranscribeRoute
   BetaInviteTokenRoute: typeof BetaInviteTokenRoute
+  PreporukaCodeRoute: typeof PreporukaCodeRoute
   ApiBillingCheckoutRoute: typeof ApiBillingCheckoutRoute
   ApiBillingPortalRoute: typeof ApiBillingPortalRoute
   ApiPublicVapidKeyRoute: typeof ApiPublicVapidKeyRoute
@@ -461,6 +474,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BetaInviteTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/preporuka/$code': {
+      id: '/preporuka/$code'
+      path: '/preporuka/$code'
+      fullPath: '/preporuka/$code'
+      preLoaderRoute: typeof PreporukaCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/billing/checkout': {
       id: '/api/billing/checkout'
       path: '/api/billing/checkout'
@@ -559,6 +579,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
   ApiTranscribeRoute: ApiTranscribeRoute,
   BetaInviteTokenRoute: BetaInviteTokenRoute,
+  PreporukaCodeRoute: PreporukaCodeRoute,
   ApiBillingCheckoutRoute: ApiBillingCheckoutRoute,
   ApiBillingPortalRoute: ApiBillingPortalRoute,
   ApiPublicVapidKeyRoute: ApiPublicVapidKeyRoute,

@@ -49,6 +49,7 @@ export async function redeemBetaInviteServer(input: {
   email: string;
   password: string;
   name: string;
+  refCode?: string;
 }) {
   const { state, invite } = await loadBetaInvite(input.token);
   if (state !== "valid" || !invite) return { ok: false as const, state };
@@ -85,6 +86,13 @@ export async function redeemBetaInviteServer(input: {
   if (!burned) {
     await supabaseAdmin.auth.admin.deleteUser(created.user.id);
     return { ok: false as const, state: "used" as BetaInviteState };
+  }
+
+  // Program preporuka: registracija kroz tudji kod. Best-effort, nikad ne
+  // rusi registraciju (validacija koda i samopreporuke u recordReferral).
+  if (input.refCode) {
+    const { recordReferral } = await import("@/lib/billing/referrals.server");
+    await recordReferral(created.user.id, input.refCode);
   }
 
   // Evidencija prihvata Uvjeta/Pravila (recenica iznad gumba na formi).

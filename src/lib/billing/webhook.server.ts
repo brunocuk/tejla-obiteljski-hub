@@ -92,6 +92,7 @@ async function handleEvent(stripe: Stripe, event: Stripe.Event): Promise<void> {
         );
       }
       if (event.type === "invoice.payment_succeeded") {
+        await markFirstPaid(invoice);
         await enqueueInvoiceJob(invoice);
       }
       return;
@@ -151,6 +152,19 @@ async function upsertSubscription(
     { onConflict: "family_id" },
   );
   if (error) throw new Error(`family_subscriptions upsert: ${error.code}`);
+}
+
+/** Prva uspjesna naplata obitelji: sidro za program preporuka (30 dana). */
+async function markFirstPaid(invoice: Stripe.Invoice): Promise<void> {
+  if (!invoice.amount_paid) return;
+  const customerId = typeof invoice.customer === "string" ? invoice.customer : invoice.customer?.id;
+  if (!customerId) return;
+  const { error } = await supabaseAdmin
+    .from("family_subscriptions")
+    .update({ first_paid_at: new Date().toISOString() })
+    .eq("stripe_customer_id", customerId)
+    .is("first_paid_at", null);
+  if (error) console.error("STRIPE_FIRST_PAID_MARK_FAILED", error.code);
 }
 
 /** Razdoblje pretplate s prve stavke racuna (unix sekunde -> ISO). */
