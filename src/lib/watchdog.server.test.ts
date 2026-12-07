@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   heartbeats: [] as { name: string; last_ok_at: string }[],
   errors: [] as { scope: string }[],
   deletes: [] as string[],
+  retentionDeletes: [] as { table: string; edge: string }[],
   alerts: [] as { subject: string; lines: string[] }[],
   alertResult: true,
 }));
@@ -24,6 +25,28 @@ vi.mock("@/integrations/supabase/client.server", () => ({
               mocks.deletes.push(edge);
               return { error: null };
             },
+          }),
+        };
+      }
+      if (table === "notification_deliveries" || table === "notification_events") {
+        return {
+          delete: () => ({
+            lt: async (_col: string, edge: string) => {
+              mocks.retentionDeletes.push({ table, edge });
+              return { error: null };
+            },
+          }),
+        };
+      }
+      if (table === "family_invitations") {
+        return {
+          delete: () => ({
+            in: () => ({
+              lt: async (_col: string, edge: string) => {
+                mocks.retentionDeletes.push({ table, edge });
+                return { error: null };
+              },
+            }),
           }),
         };
       }
@@ -52,6 +75,7 @@ beforeEach(() => {
   mocks.heartbeats = [];
   mocks.errors = [];
   mocks.deletes = [];
+  mocks.retentionDeletes = [];
   mocks.alerts = [];
 });
 
@@ -107,5 +131,24 @@ describe("runWatchdog", () => {
     expect(mocks.alerts).toHaveLength(1);
     expect(mocks.alerts[0]!.subject).toContain("dnevni pregled");
     expect(mocks.alerts[0]!.lines.join("\n")).toContain("transcribe: 2");
+  });
+
+  it("cleans delivery logs and stale invitations with a 90 day edge", async () => {
+    mocks.heartbeats = [
+      { name: "send-reminders", last_ok_at: fresh() },
+      { name: "tejla-messages", last_ok_at: fresh() },
+    ];
+    await runWatchdog();
+    const tables = mocks.retentionDeletes.map((d) => d.table);
+    expect(tables).toEqual([
+      "notification_deliveries",
+      "notification_events",
+      "family_invitations",
+    ]);
+    for (const d of mocks.retentionDeletes) {
+      const days = (Date.now() - Date.parse(d.edge)) / 86_400_000;
+      expect(days).toBeGreaterThan(89.9);
+      expect(days).toBeLessThan(90.1);
+    }
   });
 });

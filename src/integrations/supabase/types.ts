@@ -751,6 +751,7 @@ export type Database = {
           age_group: string | null
           created_at: string
           email: string
+          expires_at: string
           family_id: string
           family_member_id: string | null
           id: string
@@ -763,6 +764,7 @@ export type Database = {
           age_group?: string | null
           created_at?: string
           email: string
+          expires_at?: string
           family_id: string
           family_member_id?: string | null
           id?: string
@@ -775,6 +777,7 @@ export type Database = {
           age_group?: string | null
           created_at?: string
           email?: string
+          expires_at?: string
           family_id?: string
           family_member_id?: string | null
           id?: string

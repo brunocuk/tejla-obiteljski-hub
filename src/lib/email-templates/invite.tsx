@@ -31,6 +31,7 @@ export const InviteEmail = ({
 }: InviteEmailProps) => {
   const inviter = (inviterName ?? '').trim()
   const family = (familyName ?? '').trim()
+  const privacyUrl = `${siteUrl.replace(/\/+$/, '')}/privatnost`
   return (
     <Html lang="hr" dir="ltr">
       <Head />
@@ -75,7 +76,21 @@ export const InviteEmail = ({
             </Link>
           </Text>
           <Text style={footer}>
-            Ako nisi očekivao/la ovaj poziv, slobodno zanemari ovu poruku.
+            Tvoju e-adresu s Tejlom je podijelio/la{' '}
+            {inviter || 'osoba koja te poziva'}, isključivo radi slanja ove pozivnice. Kako
+            Tejla postupa s podacima piše u{' '}
+            <Link href={privacyUrl} style={link}>
+              Pravilima privatnosti
+            </Link>
+            .
+          </Text>
+          <Text style={footer}>
+            Poziv vrijedi 14 dana. Ako nisi očekivao/la ovaj poziv, slobodno zanemari ovu
+            poruku, a neželjeni poziv možeš prijaviti na{' '}
+            <Link href="mailto:tejla@tejla.app" style={link}>
+              tejla@tejla.app
+            </Link>
+            .
           </Text>
         </Container>
       </Body>

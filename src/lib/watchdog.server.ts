@@ -22,6 +22,12 @@ const STALE_RULES: StaleRule[] = [
 
 const ERROR_WINDOW_MS = 24 * 60 * 60 * 1000;
 const ERROR_RETENTION_DAYS = 30;
+/* Zapisi dostave (podsjetnici + Tejline poruke) cuvaju se 90 dana
+   (ZAVRSNA PROVJERA, 7.12.2026.; rok predlozen Mateji). */
+const DELIVERY_RETENTION_DAYS = 90;
+/* Neiskoristene, istekle i opozvane pozivnice brisu se 90 dana nakon
+   isteka: e-adresa pozvane osobe tada nestaje iz baze. */
+const INVITATION_PURGE_DAYS_AFTER_EXPIRY = 90;
 
 export type WatchdogResult = {
   ok: boolean;
@@ -63,6 +69,23 @@ export async function runWatchdog(options: { digest?: boolean } = {}): Promise<W
   /* Retencija: greske starije od 30 dana se brisu. */
   const retentionEdge = new Date(now - ERROR_RETENTION_DAYS * 86_400_000).toISOString();
   await supabaseAdmin.from("app_errors").delete().lt("created_at", retentionEdge);
+
+  /* Retencija zapisa dostave: prvo dostave, pa zapisi obavijesti (sadrze
+     naslov/tekst poruke), oboje starije od 90 dana. */
+  const deliveryEdge = new Date(now - DELIVERY_RETENTION_DAYS * 86_400_000).toISOString();
+  await supabaseAdmin.from("notification_deliveries").delete().lt("created_at", deliveryEdge);
+  await supabaseAdmin.from("notification_events").delete().lt("created_at", deliveryEdge);
+
+  /* Ciscenje pozivnica: neiskoristene (istekle) i opozvane 90 dana nakon
+     isteka; prihvacene ostaju kao evidencija nastanka clanstva. */
+  const invitationEdge = new Date(
+    now - INVITATION_PURGE_DAYS_AFTER_EXPIRY * 86_400_000,
+  ).toISOString();
+  await supabaseAdmin
+    .from("family_invitations")
+    .delete()
+    .in("status", ["pending", "cancelled"])
+    .lt("expires_at", invitationEdge);
 
   let alerted = false;
   const staleLines = stale.map(

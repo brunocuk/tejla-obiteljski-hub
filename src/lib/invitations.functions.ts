@@ -63,11 +63,13 @@ export const sendFamilyInvite = createServerFn({ method: "POST" })
       throw new Error("Samo vlasnik obitelji može slati pozive.");
     }
 
+    // Istekla pozivnica ne blokira ponovno slanje (istek 14 dana).
     const { data: existing } = await supabase
       .from("family_invitations")
       .select("id")
       .eq("family_id", membership.family_id)
       .eq("status", "pending")
+      .gt("expires_at", new Date().toISOString())
       .ilike("email", data.email)
       .limit(1)
       .maybeSingle();
