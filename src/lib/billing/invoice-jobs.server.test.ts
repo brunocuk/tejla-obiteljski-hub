@@ -73,6 +73,8 @@ function baseJob(overrides: Record<string, unknown> = {}) {
     stripe_invoice_id: "in_1",
     stripe_refund_id: null,
     amount_total: 799,
+    amount_full: null,
+    amount_credit: 0,
     currency: "eur",
     customer_email: "kupac@example.com",
     customer_name: "Marija Marić",
@@ -221,6 +223,40 @@ describe("processInvoiceJobs", () => {
       amount_total: 499,
       customer_email: "kupac@example.com",
       plan_interval: "month",
+    });
+  });
+
+  it("reissue after a partial refund inherits the credit line of the original invoice", async () => {
+    const inserts: Record<string, unknown>[] = [];
+    state.resolvers["invoice_jobs"] = jobsResolver({
+      candidates: [
+        baseJob({ id: "job-s", kind: "storno", stripe_refund_id: "re_1", amount_total: 300 }),
+      ],
+      issuedDocs: [
+        baseJob({
+          id: "job-orig",
+          status: "issued",
+          amount_total: 699,
+          amount_full: 799,
+          amount_credit: 100,
+          fira_document_id: "42",
+          fira_invoice_number: "1-F1-1",
+        }),
+      ],
+      inserts,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ id: 44 }), { status: 200 })),
+    );
+
+    await processInvoiceJobs();
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0]).toMatchObject({
+      kind: "reissue",
+      amount_total: 399,
+      amount_full: 499,
+      amount_credit: 100,
     });
   });
 

@@ -167,16 +167,23 @@ async function processStorno(job: JobRow): Promise<"issued" | "waiting"> {
   return "issued";
 }
 
-/** Djelomicni povrat: nakon storna ide novi racun za zadrzani iznos. */
+/**
+ * Djelomicni povrat: nakon storna ide novi racun za zadrzani iznos.
+ * Kredit s izvornog racuna se ne vraca na karticu, pa novi racun nasljedjuje
+ * istu kreditnu stavku (puna cijena = zadrzano + kredit).
+ */
 async function enqueueReissueIfPartial(storno: JobRow, target: JobRow): Promise<void> {
   const remainder = target.amount_total - storno.amount_total;
   if (remainder <= 0) return;
+  const credit = Math.max(0, target.amount_credit ?? 0);
   const { error } = await supabaseAdmin.from("invoice_jobs").insert({
     kind: "reissue",
     family_id: (target as unknown as { family_id?: string | null }).family_id ?? null,
     stripe_invoice_id: storno.stripe_invoice_id,
     stripe_refund_id: storno.stripe_refund_id,
     amount_total: remainder,
+    amount_full: remainder + credit,
+    amount_credit: credit,
     currency: storno.currency,
     customer_email: target.customer_email,
     customer_name: target.customer_name,

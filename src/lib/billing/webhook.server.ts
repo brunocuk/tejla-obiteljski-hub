@@ -80,6 +80,10 @@ async function handleEvent(stripe: Stripe, event: Stripe.Event): Promise<void> {
       await upsertSubscription(sub, familyIdFromSubscription(sub));
       return;
     }
+    /* invoice.paid pokriva i racune bez naplate (kredit pokrio sve, 0,00):
+       za njih payment_succeeded ne mora stici. Dupli upis sprjecavaju
+       idempotencije (first_paid_at is null, unique indeks na invoice_jobs). */
+    case "invoice.paid":
     case "invoice.payment_succeeded":
     case "invoice.payment_failed": {
       const invoice = event.data.object;
@@ -91,7 +95,7 @@ async function handleEvent(stripe: Stripe, event: Stripe.Event): Promise<void> {
           familyIdFromSubscription(sub as unknown as StripeSubscriptionLike),
         );
       }
-      if (event.type === "invoice.payment_succeeded") {
+      if (event.type !== "invoice.payment_failed") {
         await markFirstPaid(invoice);
         await enqueueInvoiceJob(invoice);
       }
@@ -154,9 +158,13 @@ async function upsertSubscription(
   if (error) throw new Error(`family_subscriptions upsert: ${error.code}`);
 }
 
-/** Prva uspjesna naplata obitelji: sidro za program preporuka (30 dana). */
+/**
+ * Prva uspjesna naplata obitelji: sidro za program preporuka (30 dana).
+ * Racun u cijelosti pokriven kreditom (amount_paid 0, total > 0) je i dalje
+ * kupnja, pa se racuna kao placen.
+ */
 async function markFirstPaid(invoice: Stripe.Invoice): Promise<void> {
-  if (!invoice.amount_paid) return;
+  if ((invoice.total ?? invoice.amount_paid ?? 0) <= 0) return;
   const customerId = typeof invoice.customer === "string" ? invoice.customer : invoice.customer?.id;
   if (!customerId) return;
   const { error } = await supabaseAdmin
@@ -204,7 +212,13 @@ function invoicePlanInterval(
  */
 async function enqueueInvoiceJob(invoice: Stripe.Invoice): Promise<void> {
   if (process.env["FIRA_ENABLED"] !== "true") return;
-  if (!invoice.id || !invoice.amount_paid) return;
+  /* Puna cijena je invoice.total; razlika do naplacenog je iskoristeni Tejla
+     kredit (customer balance). Racun se izdaje i kad kredit pokrije sve
+     (amount_paid 0), po uputi racunovotkinje (7.12.2026.). */
+  const paidAmount = invoice.amount_paid ?? 0;
+  const fullAmount = invoice.total ?? paidAmount;
+  if (!invoice.id || fullAmount <= 0) return;
+  const credit = Math.max(0, fullAmount - paidAmount);
   const customerId = typeof invoice.customer === "string" ? invoice.customer : invoice.customer?.id;
   const { data: subRow } = customerId
     ? await supabaseAdmin
@@ -217,7 +231,9 @@ async function enqueueInvoiceJob(invoice: Stripe.Invoice): Promise<void> {
   const { error } = await supabaseAdmin.from("invoice_jobs").insert({
     kind: "invoice",
     stripe_invoice_id: invoice.id,
-    amount_total: invoice.amount_paid,
+    amount_total: paidAmount,
+    amount_full: fullAmount,
+    amount_credit: credit,
     currency: invoice.currency ?? "eur",
     customer_email: invoice.customer_email,
     customer_name: invoice.customer_name ?? null,

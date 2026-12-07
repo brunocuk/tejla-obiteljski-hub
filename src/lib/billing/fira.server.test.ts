@@ -16,6 +16,8 @@ function job(overrides: Partial<InvoiceJobRow> = {}): InvoiceJobRow {
     stripe_invoice_id: "in_test_1",
     stripe_refund_id: null,
     amount_total: 799,
+    amount_full: null,
+    amount_credit: 0,
     currency: "eur",
     customer_email: "kupac@example.com",
     customer_name: "Marija Marić",
@@ -114,6 +116,57 @@ describe("payload builders", () => {
       job({ kind: "reissue", stripe_refund_id: "re_1", amount_total: 499 }),
     );
     expect(String(reissue["termsHR"])).toContain("Novi račun za zadržani iznos");
+  });
+
+  it("shows full price, credit discount line and final amount when credit was used", () => {
+    vi.stubEnv("FIRA_DOCUMENT_MODE", "fiskalni");
+    const payload = buildInvoicePayload(
+      job({ amount_total: 699, amount_full: 799, amount_credit: 100 }),
+    );
+    expect(payload).toMatchObject({ brutto: 6.99, netto: 6.99, paymentType: "KARTICA" });
+    const lines = payload["lineItems"] as Record<string, unknown>[];
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatchObject({ price: 7.99, quantity: 1 });
+    expect(lines[1]).toMatchObject({
+      name: "Popust: Tejla kredit (program preporuka)",
+      price: 1,
+      quantity: -1,
+    });
+    expect(String(payload["termsHR"])).toContain("Tejla kreditom iz programa preporuka");
+    expect(String(payload["termsHR"])).toContain("1,00 EUR");
+  });
+
+  it("issues a 0,00 invoice as TRANSAKCIJSKI when credit covers everything", () => {
+    vi.stubEnv("FIRA_DOCUMENT_MODE", "fiskalni");
+    const payload = buildInvoicePayload(
+      job({ amount_total: 0, amount_full: 799, amount_credit: 799 }),
+    );
+    expect(payload).toMatchObject({
+      invoiceType: "FISKALNI_RAČUN",
+      paymentType: "TRANSAKCIJSKI",
+      brutto: 0,
+      netto: 0,
+    });
+    const lines = payload["lineItems"] as Record<string, unknown>[];
+    expect(lines[0]).toMatchObject({ price: 7.99, quantity: 1 });
+    expect(lines[1]).toMatchObject({ price: 7.99, quantity: -1 });
+  });
+
+  it("derives the full price from total + credit when amount_full is missing", () => {
+    const payload = buildInvoicePayload(job({ amount_total: 699, amount_credit: 100 }));
+    const lines = payload["lineItems"] as Record<string, unknown>[];
+    expect(lines[0]).toMatchObject({ price: 7.99 });
+    expect(payload["brutto"]).toBe(6.99);
+  });
+
+  it("puts the Tejla contact note on invoices and stornos", () => {
+    const invoicePayload = buildInvoicePayload(job());
+    expect(String(invoicePayload["termsHR"])).toContain("tejla@tejla.app");
+    const stornoPayload = buildStornoPayload(
+      job({ kind: "storno", stripe_refund_id: "re_1" }),
+      { fira_invoice_number: null },
+    );
+    expect(String(stornoPayload["termsHR"])).toContain("tejla@tejla.app");
   });
 
   it("reissue gets its own idempotency key and order number", () => {

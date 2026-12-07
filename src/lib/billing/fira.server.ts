@@ -85,6 +85,8 @@ export type InvoiceJobRow = {
   stripe_invoice_id: string;
   stripe_refund_id: string | null;
   amount_total: number;
+  amount_full: number | null;
+  amount_credit: number | null;
   currency: string;
   customer_email: string | null;
   customer_name: string | null;
@@ -112,6 +114,10 @@ type FiraPayload = Record<string, unknown>;
 export const PDV_KLAUZULA =
   "Porez na dodanu vrijednost nije obračunat temeljem čl. 90. st. 1. Zakona o PDV-u (mali porezni obveznik).";
 
+/* Dokumenti nose brend obrta (HAJDI), pa Tejlin kontakt ide u napomenu
+   svakog dokumenta (Matejina uputa, 7.12.2026.). */
+export const TEJLA_KONTAKT = "Tejla, obiteljski organizator · tejla.app · kontakt: tejla@tejla.app";
+
 function billingAddress(job: InvoiceJobRow): Record<string, unknown> {
   const address: Record<string, unknown> = {
     name: job.customer_name || job.customer_email || "Kupac",
@@ -121,19 +127,59 @@ function billingAddress(job: InvoiceJobRow): Record<string, unknown> {
   return address;
 }
 
-/** Racun (invoice) ili novi ispravan racun nakon djelomicnog storna (reissue). */
+/**
+ * Racun (invoice) ili novi ispravan racun nakon djelomicnog storna (reissue).
+ * Uz iskoristeni Tejla kredit (program preporuka) racun po uputi
+ * racunovotkinje iskazuje punu cijenu, popust iz kredita kao stavku s
+ * quantity -1 i konacni iznos; izdaje se i kad kredit pokrije sve (0,00 EUR).
+ * Kod 0,00 nema kartične transakcije (nije gotovinski promet), pa nacin
+ * placanja ide kao TRANSAKCIJSKI; mail kupcu tada trazi ukljucen
+ * sendMailFiscalTransaction prekidac u FIRA postavkama.
+ */
 export function buildInvoicePayload(job: InvoiceJobRow, now = new Date()): FiraPayload {
   const mode = firaDocumentMode();
   const amount = toEur(job.amount_total);
+  const credit = Math.max(0, job.amount_credit ?? 0);
+  const fullAmount = toEur(job.amount_full ?? job.amount_total + credit);
   const idempotencyKey =
     job.kind === "reissue" ? `reissue:${job.stripe_refund_id}` : job.stripe_invoice_id;
   const orderNumber =
     job.kind === "reissue" ? `${job.stripe_invoice_id}-R` : job.stripe_invoice_id;
+
+  const terms = [PDV_KLAUZULA];
+  if (job.kind === "reissue") {
+    terms.push(`Novi račun za zadržani iznos nakon storna (povrat ${job.stripe_refund_id ?? ""}).`);
+  }
+  if (credit > 0) {
+    const creditHr = toEur(credit).toFixed(2).replace(".", ",");
+    terms.push(`Popust je plaćen Tejla kreditom iz programa preporuka u iznosu ${creditHr} EUR.`);
+  }
+  terms.push(TEJLA_KONTAKT);
+
+  const lineItems: Record<string, unknown>[] = [
+    {
+      name: lineItemName(job),
+      price: fullAmount,
+      quantity: 1,
+      unit: "kom",
+      taxRate: 0,
+    },
+  ];
+  if (credit > 0) {
+    lineItems.push({
+      name: "Popust: Tejla kredit (program preporuka)",
+      price: toEur(credit),
+      quantity: -1,
+      unit: "kom",
+      taxRate: 0,
+    });
+  }
+
   return {
     webshopOrderId: webshopOrderIdFor(idempotencyKey),
     webshopOrderNumber: orderNumber,
     invoiceType: mode === "fiskalni" ? "FISKALNI_RAČUN" : "PONUDA",
-    paymentType: "KARTICA",
+    paymentType: job.amount_total === 0 ? "TRANSAKCIJSKI" : "KARTICA",
     b2bClient: false,
     currency: "EUR",
     taxesIncluded: true,
@@ -143,19 +189,8 @@ export function buildInvoicePayload(job: InvoiceJobRow, now = new Date()): FiraP
     taxValue: 0,
     brutto: amount,
     netto: amount,
-    termsHR:
-      job.kind === "reissue"
-        ? `${PDV_KLAUZULA} Novi račun za zadržani iznos nakon storna (povrat ${job.stripe_refund_id ?? ""}).`
-        : PDV_KLAUZULA,
-    lineItems: [
-      {
-        name: lineItemName(job),
-        price: amount,
-        quantity: 1,
-        unit: "kom",
-        taxRate: 0,
-      },
-    ],
+    termsHR: terms.join(" "),
+    lineItems,
   };
 }
 
@@ -189,7 +224,7 @@ export function buildStornoPayload(
     taxValue: 0,
     brutto: -amount,
     netto: -amount,
-    termsHR: `Storno računa br. ${reference} zbog povrata. ${PDV_KLAUZULA}`,
+    termsHR: `Storno računa br. ${reference} zbog povrata. ${PDV_KLAUZULA} ${TEJLA_KONTAKT}`,
     lineItems: [
       {
         name: `Storno: ${lineItemName(job)}`,

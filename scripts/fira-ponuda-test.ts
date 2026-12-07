@@ -21,6 +21,8 @@ const job: InvoiceJobRow = {
   stripe_invoice_id: `in_TEST_${RUN_TAG}`,
   stripe_refund_id: null,
   amount_total: 799,
+  amount_full: null,
+  amount_credit: 0,
   currency: "eur",
   customer_email: "bruno.cukic+fira-test@gmail.com",
   customer_name: "Testni Kupac",

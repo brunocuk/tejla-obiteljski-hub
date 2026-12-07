@@ -520,6 +520,8 @@ export type Database = {
       }
       invoice_jobs: {
         Row: {
+          amount_credit: number
+          amount_full: number | null
           amount_total: number
           attempts: number
           created_at: string
@@ -543,6 +545,8 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          amount_credit?: number
+          amount_full?: number | null
           amount_total: number
           attempts?: number
           created_at?: string
@@ -566,6 +570,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          amount_credit?: number
+          amount_full?: number | null
           amount_total?: number
           attempts?: number
           created_at?: string

@@ -274,6 +274,64 @@ describe("handleStripeWebhookRequest", () => {
     });
   });
 
+  it("records full price and used credit when customer balance reduced the charge", async () => {
+    vi.stubEnv("FIRA_ENABLED", "true");
+    const res = await handleStripeWebhookRequest(
+      signedRequest({
+        id: "evt_inv_credit",
+        object: "event",
+        type: "invoice.payment_succeeded",
+        data: {
+          object: {
+            id: "in_credit",
+            object: "invoice",
+            total: 799,
+            amount_paid: 699,
+            currency: "eur",
+            customer: "cus_1",
+            customer_email: "kupac@example.com",
+          },
+        },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(state.invoiceJobs[0]).toMatchObject({
+      stripe_invoice_id: "in_credit",
+      amount_total: 699,
+      amount_full: 799,
+      amount_credit: 100,
+    });
+  });
+
+  it("enqueues a 0,00 invoice job from invoice.paid when credit covered everything", async () => {
+    vi.stubEnv("FIRA_ENABLED", "true");
+    const res = await handleStripeWebhookRequest(
+      signedRequest({
+        id: "evt_inv_zero",
+        object: "event",
+        type: "invoice.paid",
+        data: {
+          object: {
+            id: "in_zero",
+            object: "invoice",
+            total: 799,
+            amount_paid: 0,
+            currency: "eur",
+            customer: "cus_1",
+            customer_email: "kupac@example.com",
+          },
+        },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(state.invoiceJobs[0]).toMatchObject({
+      stripe_invoice_id: "in_zero",
+      amount_total: 0,
+      amount_full: 799,
+      amount_credit: 799,
+    });
+  });
+
   it("captures issuing details (customer, period, interval) on the FIRA job", async () => {
     vi.stubEnv("FIRA_ENABLED", "true");
     const res = await handleStripeWebhookRequest(
