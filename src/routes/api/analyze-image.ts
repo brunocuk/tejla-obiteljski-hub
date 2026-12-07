@@ -3,7 +3,7 @@ import { sanitizeExcludeCodes } from "@/lib/recurrence-exclude";
 
 const SYSTEM_PROMPT = `You extract scheduling and task information from an image, a PDF page or pasted text (screenshot, photo of a notice, email, message).
 Return STRICT JSON only, matching exactly:
-{"items":[{"type":"event","person":"","title":"","category":"","date":"","time":"","end_time":"","location":"","deadline":"","amount":"","things_to_bring":[],"action_required":"","subject":"","notes":"","confidence":0,"reminder_intent":false,"reminder_time":"","reminder_recurrence":"","reminder_scope":"","reminder_people":[],"link_to":-1,"recurrence":{"freq":"","interval":1,"byday":[],"until":"","exclude":[]},"exception_note":""}]}
+{"items":[{"type":"event","person":"","title":"","category":"","date":"","time":"","end_time":"","location":"","deadline":"","amount":"","things_to_bring":[],"action_required":"","subject":"","notes":"","confidence":0,"is_health":false,"reminder_intent":false,"reminder_time":"","reminder_recurrence":"","reminder_scope":"","reminder_people":[],"link_to":-1,"recurrence":{"freq":"","interval":1,"byday":[],"until":"","exclude":[]},"exception_note":""}]}
 Rules:
 - "type" is "event" when something happens at a moment in time (appointment, birthday, trip, exam, deadline). "type" is "task" when the user must DO something ("kupiti poklon", "izvaditi krv", "platiti ratu").
 - One sentence can produce BOTH an event and a task. Then return two items: the event first (type "event"), the task second (type "task") with "link_to" set to the index of that event in the items array (0-based). Never return the same thing twice as two events.
@@ -46,6 +46,7 @@ Rules:
 - Never leave a recognizable event date only inside notes; notes are for additional descriptive information only.
 - category must be exactly one of: Škola, Ispit, Pregled, Zubar, Frizer, Kozmetičar, Trening, Izlet, Putovanje, Rođendan, Uplata, Rok, Servis, Osobno, Obitelj, Ostalo. Pick the closest match; use "Ostalo" when unclear.
 - confidence is a number between 0 and 1.
+- "is_health" is true when the item concerns a person's health: medical, dental or specialist appointments, referrals (uputnica), lab or diagnostic tests, examinations, therapy or rehabilitation, medication, vaccination, surgery, mental health care. Otherwise false. Never use health content for anything beyond extracting the schedule.
 - Never make medical or legal interpretations; only extract scheduling and task information.
 - HEALTH SAFETY: for medication or any health-related content, extract ONLY what is explicitly written in the source. Never infer or complete dosage, frequency, duration, timing, medication instructions, treatment recommendations or any medical advice. If something is not explicitly stated, leave that field empty so the user can review or enter it.
 - Times must be valid 24h clock values. Never output "24:00": midnight is "00:00" and the date must NOT be shifted for it.

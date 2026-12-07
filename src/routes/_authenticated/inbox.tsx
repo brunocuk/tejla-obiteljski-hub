@@ -26,6 +26,7 @@ import {
   useMyUserId,
 } from "@/lib/family-workspace";
 import { useMemberConsents } from "@/lib/consents";
+import { applyHealthSuggestionGuard, healthGuardNotices } from "@/lib/health-suggestions";
 
 export const Route = createFileRoute("/_authenticated/inbox")({
   head: () => ({
@@ -121,6 +122,7 @@ function InboxPage() {
   // na obradu (server to dodatno provjerava).
   const [healthMode, setHealthMode] = useState(false);
   const [healthFor, setHealthFor] = useState<string | null>(null);
+  const [healthNotices, setHealthNotices] = useState<string[]>([]);
   const healthCandidates = assignableMembers(familyMembers ?? []);
   const healthMemberId = healthMode && healthFor ? healthFor : null;
   const healthReady = !healthMode || Boolean(healthMemberId);
@@ -175,15 +177,17 @@ function InboxPage() {
         spoken,
         new Date(),
       );
-      if (healthMemberId) {
-        // Zdravstveni tok: termini pripadaju odabranoj osobi i nose oznaku;
-        // spremanje dodatno trazi privolu zdravstveno-spremanje te osobe.
-        items = items.map((it) => ({
-          ...it,
-          is_health: true,
-          assignee_ids: it.assignee_ids.length ? it.assignee_ids : [healthMemberId],
-        }));
-      }
+      // Sigurnosna mreza: AI-prepoznat zdravstveni sadrzaj zadrzava oznaku i
+      // bez korisnikove kvacice (spremanje tada trazi privolu), a clanu bez
+      // AI privole ne predlaze se dodjela; u zdravstvenom nacinu termini
+      // pripadaju odabranoj osobi i nose oznaku.
+      const guarded = applyHealthSuggestionGuard(items, {
+        members: healthCandidates.map((m) => ({ id: m.id, name: m.name })),
+        consents: memberConsents,
+        healthMemberId,
+      });
+      items = guarded.items;
+      setHealthNotices(healthGuardNotices(guarded));
       setAnalysis(items);
       setMode("results");
       logRecent(label, items.length);
@@ -229,6 +233,7 @@ function InboxPage() {
     setMode("idle");
     setHealthMode(false);
     setHealthFor(null);
+    setHealthNotices([]);
   };
 
   const openOption = (key: string) => {
@@ -454,6 +459,17 @@ function InboxPage() {
       ) : null}
 
       {mode === "manual" ? <ManualEventForm onClose={reset} /> : null}
+
+      {mode === "results" && !loading && healthNotices.length > 0 ? (
+        <section className="card-soft mt-5 space-y-2 border border-border p-4">
+          {healthNotices.map((notice) => (
+            <p key={notice} className="flex gap-2 text-sm leading-relaxed text-accent-foreground">
+              <HeartPulse className="mt-0.5 size-4 shrink-0" strokeWidth={2.2} />
+              <span>{notice}</span>
+            </p>
+          ))}
+        </section>
+      ) : null}
 
       {mode === "results" && !loading ? (
         <div className="mt-6">
