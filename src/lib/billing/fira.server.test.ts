@@ -136,14 +136,14 @@ describe("payload builders", () => {
     expect(String(payload["termsHR"])).toContain("1,00 EUR");
   });
 
-  it("issues a 0,00 invoice as TRANSAKCIJSKI when credit covers everything", () => {
+  it("issues a 0,00 invoice as OSTALO when credit covers everything", () => {
     vi.stubEnv("FIRA_DOCUMENT_MODE", "fiskalni");
     const payload = buildInvoicePayload(
       job({ amount_total: 0, amount_full: 799, amount_credit: 799 }),
     );
     expect(payload).toMatchObject({
       invoiceType: "FISKALNI_RAČUN",
-      paymentType: "TRANSAKCIJSKI",
+      paymentType: "OSTALO",
       brutto: 0,
       netto: 0,
     });

@@ -95,8 +95,9 @@ function AuthPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate]);
 
-  const childTeenInvite = inviteContext?.role === "child" && inviteContext.ageGroup === "16-17";
-  const childYoungInvite = inviteContext?.role === "child" && inviteContext.ageGroup === "10-15";
+  const childInvite = inviteContext?.role === "child";
+  const childTeenInvite = childInvite && inviteContext?.ageGroup === "16-17";
+  const childYoungInvite = childInvite && inviteContext?.ageGroup === "10-15";
 
   async function onSetPassword(event: FormEvent) {
     event.preventDefault();
@@ -248,6 +249,19 @@ function AuthPage() {
           </label>
 
           {error ? <p className="text-sm font-medium text-destructive">{error}</p> : null}
+
+          {childInvite ? (
+            /* Obavijest djetetu pri aktivaciji racuna (Matejin tekst, 11.12.2026.) */
+            <p className="rounded-2xl bg-primary-soft px-4 py-3 text-sm leading-relaxed text-accent-foreground">
+              U Tejli možeš dodavati svoje obveze. Odrasli u tvojem obiteljskom prostoru mogu
+              vidjeti što uneseš, a druga djeca to vide ovisno o postavkama pristupa. Ako imaš
+              pitanje ili želiš pomoć, piši nam na{" "}
+              <a href="mailto:tejla@tejla.app" className="font-semibold underline underline-offset-2">
+                tejla@tejla.app
+              </a>
+              .
+            </p>
+          ) : null}
 
           {childTeenInvite && inviteContext ? (
             <label className="flex items-start gap-3 rounded-2xl bg-primary-soft px-4 py-3">

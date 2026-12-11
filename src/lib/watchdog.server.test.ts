@@ -41,9 +41,9 @@ vi.mock("@/integrations/supabase/client.server", () => ({
       if (table === "family_invitations") {
         return {
           delete: () => ({
-            in: () => ({
-              lt: async (_col: string, edge: string) => {
-                mocks.retentionDeletes.push({ table, edge });
+            eq: (_col: string, status: string) => ({
+              lt: async (col: string, edge: string) => {
+                mocks.retentionDeletes.push({ table: `${table}:${status}:${col}`, edge });
                 return { error: null };
               },
             }),
@@ -62,6 +62,18 @@ vi.mock("./observability.server", () => ({
   },
 }));
 
+const inactiveMock = vi.hoisted(() => ({
+  calls: 0,
+  result: { candidates: 0, warned: 0, deleted: 0, cleared: 0, skipped: 0 },
+}));
+
+vi.mock("./inactive-accounts.server", () => ({
+  processInactiveAccounts: async () => {
+    inactiveMock.calls += 1;
+    return inactiveMock.result;
+  },
+}));
+
 const { runWatchdog } = await import("./watchdog.server");
 
 function fresh(): string {
@@ -77,6 +89,7 @@ beforeEach(() => {
   mocks.deletes = [];
   mocks.retentionDeletes = [];
   mocks.alerts = [];
+  inactiveMock.calls = 0;
 });
 
 afterEach(() => {
@@ -131,6 +144,19 @@ describe("runWatchdog", () => {
     expect(mocks.alerts).toHaveLength(1);
     expect(mocks.alerts[0]!.subject).toContain("dnevni pregled");
     expect(mocks.alerts[0]!.lines.join("\n")).toContain("transcribe: 2");
+    expect(mocks.alerts[0]!.lines.join("\n")).toContain("Neaktivni racuni");
+    expect(inactiveMock.calls).toBe(1);
+    expect(result.inactiveAccounts).toEqual(inactiveMock.result);
+  });
+
+  it("skips the inactive-accounts pass on hourly (non-digest) runs", async () => {
+    mocks.heartbeats = [
+      { name: "send-reminders", last_ok_at: fresh() },
+      { name: "tejla-messages", last_ok_at: fresh() },
+    ];
+    const result = await runWatchdog();
+    expect(inactiveMock.calls).toBe(0);
+    expect(result.inactiveAccounts).toBeUndefined();
   });
 
   it("cleans delivery logs and stale invitations with a 90 day edge", async () => {
@@ -143,7 +169,8 @@ describe("runWatchdog", () => {
     expect(tables).toEqual([
       "notification_deliveries",
       "notification_events",
-      "family_invitations",
+      "family_invitations:pending:expires_at",
+      "family_invitations:cancelled:cancelled_at",
     ]);
     for (const d of mocks.retentionDeletes) {
       const days = (Date.now() - Date.parse(d.edge)) / 86_400_000;

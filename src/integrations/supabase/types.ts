@@ -80,6 +80,27 @@ export type Database = {
         }
         Relationships: []
       }
+      inactive_account_notices: {
+        Row: {
+          delete_after: string
+          email: string
+          user_id: string
+          warned_at: string
+        }
+        Insert: {
+          delete_after: string
+          email: string
+          user_id: string
+          warned_at?: string
+        }
+        Update: {
+          delete_after?: string
+          email?: string
+          user_id?: string
+          warned_at?: string
+        }
+        Relationships: []
+      }
       referral_codes: {
         Row: {
           code: string
@@ -749,6 +770,7 @@ export type Database = {
         Row: {
           accepted_at: string | null
           age_group: string | null
+          cancelled_at: string | null
           created_at: string
           email: string
           expires_at: string
@@ -762,6 +784,7 @@ export type Database = {
         Insert: {
           accepted_at?: string | null
           age_group?: string | null
+          cancelled_at?: string | null
           created_at?: string
           email: string
           expires_at?: string
@@ -775,6 +798,7 @@ export type Database = {
         Update: {
           accepted_at?: string | null
           age_group?: string | null
+          cancelled_at?: string | null
           created_at?: string
           email?: string
           expires_at?: string
@@ -1320,6 +1344,22 @@ export type Database = {
       }
       delete_my_account: {
         Args: { _new_owner_user_id?: string }
+        Returns: Json
+      }
+      inactive_account_candidates: {
+        Args: { _inactive_months?: number }
+        Returns: {
+          email: string
+          last_activity: string
+          user_id: string
+        }[]
+      }
+      purge_account_data: {
+        Args: {
+          _uid: string
+          _new_owner_user_id?: string
+          _auto_transfer?: boolean
+        }
         Returns: Json
       }
       expand_event_occurrences: {

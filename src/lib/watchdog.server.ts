@@ -1,4 +1,8 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import {
+  processInactiveAccounts,
+  type InactiveAccountsResult,
+} from "./inactive-accounts.server";
 import { sendAdminAlert } from "./observability.server";
 
 /**
@@ -25,8 +29,9 @@ const ERROR_RETENTION_DAYS = 30;
 /* Zapisi dostave (podsjetnici + Tejline poruke) cuvaju se 90 dana
    (ZAVRSNA PROVJERA, 7.12.2026.; rok predlozen Mateji). */
 const DELIVERY_RETENTION_DAYS = 90;
-/* Neiskoristene, istekle i opozvane pozivnice brisu se 90 dana nakon
-   isteka: e-adresa pozvane osobe tada nestaje iz baze. */
+/* Neiskoristene i opozvane pozivnice brisu se 90 dana nakon isteka odnosno
+   opoziva (Matejina potvrda, 11.12.2026.): e-adresa pozvane osobe tada
+   nestaje iz baze. */
 const INVITATION_PURGE_DAYS_AFTER_EXPIRY = 90;
 
 export type WatchdogResult = {
@@ -34,6 +39,7 @@ export type WatchdogResult = {
   stale: { name: string; lastOkAt: string | null }[];
   errors24h: Record<string, number>;
   alerted: boolean;
+  inactiveAccounts?: InactiveAccountsResult | undefined;
 };
 
 export async function runWatchdog(options: { digest?: boolean } = {}): Promise<WatchdogResult> {
@@ -76,16 +82,23 @@ export async function runWatchdog(options: { digest?: boolean } = {}): Promise<W
   await supabaseAdmin.from("notification_deliveries").delete().lt("created_at", deliveryEdge);
   await supabaseAdmin.from("notification_events").delete().lt("created_at", deliveryEdge);
 
-  /* Ciscenje pozivnica: neiskoristene (istekle) i opozvane 90 dana nakon
-     isteka; prihvacene ostaju kao evidencija nastanka clanstva. */
+  /* Ciscenje pozivnica: neiskoristene 90 dana nakon isteka, opozvane 90
+     dana nakon opoziva (cancelled_at postavlja DB trigger; backfill u
+     migraciji pokriva starije redove). Prihvacene ostaju kao evidencija
+     nastanka clanstva. */
   const invitationEdge = new Date(
     now - INVITATION_PURGE_DAYS_AFTER_EXPIRY * 86_400_000,
   ).toISOString();
   await supabaseAdmin
     .from("family_invitations")
     .delete()
-    .in("status", ["pending", "cancelled"])
+    .eq("status", "pending")
     .lt("expires_at", invitationEdge);
+  await supabaseAdmin
+    .from("family_invitations")
+    .delete()
+    .eq("status", "cancelled")
+    .lt("cancelled_at", invitationEdge);
 
   let alerted = false;
   const staleLines = stale.map(
@@ -104,7 +117,22 @@ export async function runWatchdog(options: { digest?: boolean } = {}): Promise<W
     ]);
   }
 
+  /* Neaktivni racuni se obradjuju jednom dnevno, uz digest krug (vanjski
+     Vercel cron s landinga); satni krugovi ih preskacu. */
+  let inactiveAccounts: InactiveAccountsResult | undefined;
   if (options.digest) {
+    inactiveAccounts = await processInactiveAccounts();
+
+    const inactiveLines =
+      inactiveAccounts.candidates > 0 ||
+      inactiveAccounts.warned > 0 ||
+      inactiveAccounts.deleted > 0 ||
+      inactiveAccounts.skipped > 0
+        ? [
+            `  kandidata: ${inactiveAccounts.candidates}, upozoreno: ${inactiveAccounts.warned}, izbrisano: ${inactiveAccounts.deleted}, preskoceno: ${inactiveAccounts.skipped}`,
+          ]
+        : ["  nema"];
+
     const digestSent = await sendAdminAlert("Tejla nadzor: dnevni pregled", [
       `Stanje: ${stale.length === 0 ? "sve uredno" : `${stale.length} cron problema`}`,
       "",
@@ -113,9 +141,12 @@ export async function runWatchdog(options: { digest?: boolean } = {}): Promise<W
       "",
       "Serverske greske zadnja 24 h:",
       ...(errorLines.length ? errorLines : ["  nema"]),
+      "",
+      "Neaktivni racuni (12 mj pravilo):",
+      ...inactiveLines,
     ]);
     alerted = alerted || digestSent;
   }
 
-  return { ok: stale.length === 0, stale, errors24h, alerted };
+  return { ok: stale.length === 0, stale, errors24h, alerted, inactiveAccounts };
 }

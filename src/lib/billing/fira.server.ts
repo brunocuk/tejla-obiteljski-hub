@@ -132,9 +132,12 @@ function billingAddress(job: InvoiceJobRow): Record<string, unknown> {
  * Uz iskoristeni Tejla kredit (program preporuka) racun po uputi
  * racunovotkinje iskazuje punu cijenu, popust iz kredita kao stavku s
  * quantity -1 i konacni iznos; izdaje se i kad kredit pokrije sve (0,00 EUR).
- * Kod 0,00 nema kartične transakcije (nije gotovinski promet), pa nacin
- * placanja ide kao TRANSAKCIJSKI; mail kupcu tada trazi ukljucen
- * sendMailFiscalTransaction prekidac u FIRA postavkama.
+ * Kod 0,00 nema tijeka novca, pa nacin placanja ide kao OSTALO (uputa
+ * racunovotkinje Ivane Markovic kroz Matejin mail 11.12.2026.; OpenAPI spec
+ * OSTALO ne navodi u enumu, ali API ga prima i sprema, provjereno probom
+ * 11.12. na Ponudi br. 8). U zavrsnom fiskalnom testu provjeriti i da FIRA
+ * takav racun maila kupcu (prekidaci su po nacinu placanja, za OSTALO nije
+ * dokumentiran).
  */
 export function buildInvoicePayload(job: InvoiceJobRow, now = new Date()): FiraPayload {
   const mode = firaDocumentMode();
@@ -179,7 +182,7 @@ export function buildInvoicePayload(job: InvoiceJobRow, now = new Date()): FiraP
     webshopOrderId: webshopOrderIdFor(idempotencyKey),
     webshopOrderNumber: orderNumber,
     invoiceType: mode === "fiskalni" ? "FISKALNI_RAČUN" : "PONUDA",
-    paymentType: job.amount_total === 0 ? "TRANSAKCIJSKI" : "KARTICA",
+    paymentType: job.amount_total === 0 ? "OSTALO" : "KARTICA",
     b2bClient: false,
     currency: "EUR",
     taxesIncluded: true,
