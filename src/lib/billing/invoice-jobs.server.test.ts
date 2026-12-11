@@ -95,6 +95,7 @@ function jobsResolver(opts: {
   issuedDocs?: Record<string, unknown>[];
   updates?: { id: unknown; fields: Record<string, unknown> }[];
   inserts?: Record<string, unknown>[];
+  zeroRows?: Record<string, unknown>[];
 }) {
   return (calls: Call[]) => {
     if (has(calls, "insert")) {
@@ -110,6 +111,9 @@ function jobsResolver(opts: {
       return { data: { id: idEq?.args[1] }, error: null };
     }
     if (has(calls, "or")) return { data: opts.candidates ?? [], error: null };
+    if (has(calls, "select", "id, fira_document_id, fira_invoice_number, fira_jir, customer_email")) {
+      return { data: opts.zeroRows ?? [], error: null };
+    }
     if (has(calls, "eq", "stripe_invoice_id")) return { data: opts.issuedDocs ?? [], error: null };
     if (has(calls, "select", "kind, amount_total, customer_country")) {
       return { data: [], error: null };
@@ -295,4 +299,93 @@ describe("processInvoiceJobs", () => {
     expect(result.issued).toEqual(["job-1"]);
     expect(updates.some((u) => u.fields["status"] === "issued")).toBe(true);
   });
+
+  it("emails a fiscalized 0,00 invoice exactly once with the PDF attached", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    vi.stubEnv("FIRA_DOCUMENT_MODE", "fiskalni");
+    const updates: { id: unknown; fields: Record<string, unknown> }[] = [];
+    state.resolvers["invoice_jobs"] = jobsResolver({
+      updates,
+      zeroRows: [
+        {
+          id: "job-0",
+          fira_document_id: "555",
+          fira_invoice_number: "3-TEJLA-1",
+          fira_jir: "jir-3",
+          customer_email: "kupac@example.com",
+        },
+      ],
+    });
+    const sent: { url: string; init?: RequestInit | undefined }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        sent.push({ url, init });
+        if (String(url).includes("/erp/invoice/555/pdf")) {
+          return new Response(new Uint8Array([37, 80, 68, 70]), { status: 200 });
+        }
+        return new Response("{}", { status: 200 });
+      }),
+    );
+
+    const result = await processInvoiceJobs();
+    expect(result.zeroInvoicesEmailed).toBe(1);
+
+    const resend = sent.find((c) => String(c.url).includes("api.resend.com"))!;
+    const body = JSON.parse(resend.init!.body as string);
+    expect(body.to).toEqual(["kupac@example.com"]);
+    expect(body.subject).toContain("3-TEJLA-1");
+    expect(body.text).toContain("0,00 EUR");
+    expect(body.attachments[0].filename).toContain("tejla-racun-3-TEJLA-1");
+    expect(body.attachments[0].content.length).toBeGreaterThan(0);
+
+    expect(updates.some((u) => u.id === "job-0" && u.fields["customer_emailed_at"])).toBe(true);
+
+    /* u fiskalnom modu upit trazi jir (kupac dobiva fiskalizirani racun) */
+    const zeroQuery = state.log.find((e) =>
+      e.table === "invoice_jobs" &&
+      e.calls.some(
+        (c) =>
+          c.method === "select" &&
+          c.args[0] === "id, fira_document_id, fira_invoice_number, fira_jir, customer_email",
+      ),
+    )!;
+    expect(
+      zeroQuery.calls.some((c) => c.method === "not" && c.args[0] === "fira_jir"),
+    ).toBe(true);
+  });
+
+  it("leaves the 0,00 job unmarked when the PDF cannot be fetched", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    const updates: { id: unknown; fields: Record<string, unknown> }[] = [];
+    state.resolvers["invoice_jobs"] = jobsResolver({
+      updates,
+      zeroRows: [
+        {
+          id: "job-0",
+          fira_document_id: "555",
+          fira_invoice_number: null,
+          fira_jir: null,
+          customer_email: "kupac@example.com",
+        },
+      ],
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("ne", { status: 404 })),
+    );
+    const result = await processInvoiceJobs();
+    expect(result.zeroInvoicesEmailed).toBe(0);
+    expect(updates.some((u) => u.fields["customer_emailed_at"])).toBe(false);
+  });
+
+  it("skips the zero-invoice mail pass without a Resend key", async () => {
+    state.resolvers["invoice_jobs"] = jobsResolver({ zeroRows: [] });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await processInvoiceJobs();
+    expect(result.zeroInvoicesEmailed).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
 });

@@ -552,6 +552,7 @@ export type Database = {
           currency: string
           customer_country: string | null
           customer_email: string | null
+          customer_emailed_at: string | null
           customer_name: string | null
           family_id: string | null
           fira_document_id: string | null
@@ -577,6 +578,7 @@ export type Database = {
           currency?: string
           customer_country?: string | null
           customer_email?: string | null
+          customer_emailed_at?: string | null
           customer_name?: string | null
           family_id?: string | null
           fira_document_id?: string | null
@@ -602,6 +604,7 @@ export type Database = {
           currency?: string
           customer_country?: string | null
           customer_email?: string | null
+          customer_emailed_at?: string | null
           customer_name?: string | null
           family_id?: string | null
           fira_document_id?: string | null

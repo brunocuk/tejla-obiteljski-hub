@@ -295,6 +295,21 @@ export async function createFiraDocument(payload: FiraPayload): Promise<FiraDocu
  * GET /erp/invoice/{id}. Trazi ukljuceno "Dozvoli dohvat podataka" na
  * integraciji; bez toga vraca 403 i preskacemo (FIRA ionako sama retrya).
  */
+/**
+ * PDF dokumenta za slanje kupcu iz naseg sustava. FIRA fiskalne racune s
+ * nacinom placanja OSTALO (0,00 EUR) NE maila (potvrda podrske 11.12.2026.),
+ * pa ih app salje sam. Trazi ukljuceno "Dozvoli dohvat podataka".
+ */
+export async function fetchFiraPdf(documentId: string): Promise<Uint8Array | null> {
+  const key = process.env["FIRA_API_KEY"];
+  if (!key) return null;
+  const res = await fetch(`${firaApiBase()}/api/v1/webshop/erp/invoice/${documentId}/pdf`, {
+    headers: { "FIRA-Api-Key": key },
+  });
+  if (!res.ok) return null;
+  return new Uint8Array(await res.arrayBuffer());
+}
+
 export async function fetchFiraJir(documentId: string): Promise<string | null> {
   const key = process.env["FIRA_API_KEY"];
   if (!key) return null;

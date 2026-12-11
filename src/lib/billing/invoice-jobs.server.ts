@@ -4,6 +4,7 @@ import {
   buildStornoPayload,
   createFiraDocument,
   fetchFiraJir,
+  fetchFiraPdf,
   firaConfigured,
   firaDocumentMode,
   firaEnabled,
@@ -41,6 +42,7 @@ export type ProcessResult = {
   issued: string[];
   waiting: string[];
   failed: { id: string; error: string }[];
+  zeroInvoicesEmailed: number;
   thresholds: {
     promet_eur: number;
     pdv_prag_postotak: number;
@@ -55,6 +57,7 @@ export async function processInvoiceJobs(limit = 10): Promise<ProcessResult> {
     issued: [],
     waiting: [],
     failed: [],
+    zeroInvoicesEmailed: 0,
     thresholds: null,
   };
   if (!firaEnabled() || !firaConfigured()) return result;
@@ -96,8 +99,102 @@ export async function processInvoiceJobs(limit = 10): Promise<ProcessResult> {
   }
 
   await pollMissingJirs();
+  result.zeroInvoicesEmailed = await emailZeroInvoices();
   result.thresholds = await computeThresholds();
   return result;
+}
+
+/**
+ * Racuni od 0,00 EUR idu s nacinom placanja OSTALO, a FIRA takve kupcu NE
+ * maila (potvrda podrske 11.12.2026.; prekidaci postoje samo za karticu,
+ * gotovinu i transakcijski). Fallback po njihovoj uputi: PDF se dohvati
+ * kroz API i posalje iz naseg sustava. customer_emailed_at cuva "tocno
+ * jednom"; u fiskalnom modu se ceka jir (kupac dobiva fiskalizirani racun,
+ * dokumente bez jir-a pokupi sljedeci krug nakon pollMissingJirs).
+ */
+async function emailZeroInvoices(): Promise<number> {
+  if (!process.env["RESEND_API_KEY"]) return 0;
+  let query = supabaseAdmin
+    .from("invoice_jobs")
+    .select("id, fira_document_id, fira_invoice_number, fira_jir, customer_email")
+    .in("kind", ["invoice", "reissue"])
+    .eq("status", "issued")
+    .eq("amount_total", 0)
+    .is("customer_emailed_at", null)
+    .not("customer_email", "is", null)
+    .not("fira_document_id", "is", null)
+    .limit(10);
+  if (firaDocumentMode() === "fiskalni") {
+    query = query.not("fira_jir", "is", null);
+  }
+  const { data, error } = await query;
+  if (error) {
+    console.error("[fira] ZERO_EMAIL_SELECT_FAILED", error.code);
+    return 0;
+  }
+
+  let sent = 0;
+  for (const row of data ?? []) {
+    const pdf = await fetchFiraPdf(row.fira_document_id as string);
+    if (!pdf) {
+      console.error("[fira] ZERO_EMAIL_PDF_MISSING", row.id);
+      continue; /* sljedeci krug ponavlja */
+    }
+    const ok = await sendZeroInvoiceEmail(
+      row.customer_email as string,
+      (row.fira_invoice_number as string | null) ?? null,
+      pdf,
+    );
+    if (!ok) continue;
+    await updateJob(row.id as string, { customer_emailed_at: new Date().toISOString() });
+    sent += 1;
+  }
+  return sent;
+}
+
+async function sendZeroInvoiceEmail(
+  email: string,
+  invoiceNumber: string | null,
+  pdf: Uint8Array,
+): Promise<boolean> {
+  const subject = invoiceNumber ? `Tvoj Tejla račun br. ${invoiceNumber}` : "Tvoj Tejla račun";
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env["RESEND_API_KEY"]}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: process.env["AUTH_EMAIL_FROM"] ?? "Tejla <noreply@tejla.app>",
+        to: [email],
+        subject,
+        text: [
+          "Bok,",
+          "",
+          "u prilogu je tvoj račun za Tejla pretplatu. Iznos računa je 0,00 EUR jer je naplata u cijelosti pokrivena Tejla kreditom iz programa preporuka.",
+          "",
+          "Ako imaš pitanje, piši nam na tejla@tejla.app.",
+          "",
+          "Tejla pamti. Ti živiš.",
+        ].join("\n"),
+        attachments: [
+          {
+            filename: `tejla-racun-${(invoiceNumber ?? "dokument").replaceAll("/", "-")}.pdf`,
+            content: Buffer.from(pdf).toString("base64"),
+          },
+        ],
+      }),
+    });
+    if (!res.ok) {
+      console.error("[fira] ZERO_EMAIL_SEND_FAILED", res.status);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error("[fira] ZERO_EMAIL_SEND_FAILED", (err as Error).message);
+    return false;
+  }
 }
 
 async function claimJob(job: JobRow): Promise<boolean> {
