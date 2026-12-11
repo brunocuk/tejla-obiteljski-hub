@@ -25,6 +25,7 @@ import {
   useMyFamilyId,
   useMyUserId,
 } from "@/lib/family-workspace";
+import { formatReviewDate, useBillingReview } from "@/lib/billing-review";
 import { useMemberConsents } from "@/lib/consents";
 import { applyHealthSuggestionGuard, healthGuardNotices } from "@/lib/health-suggestions";
 
@@ -99,6 +100,7 @@ const localToday = () => {
 type Mode = "idle" | "voice" | "text" | "manual" | "results";
 
 function InboxPage() {
+  const billingReview = useBillingReview();
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
   const pdfRef = useRef<HTMLInputElement>(null);
@@ -260,6 +262,32 @@ function InboxPage() {
     { key: "text", icon: ClipboardPaste, label: "Zalijepi tekst", hint: "Email ili poruka" },
     { key: "manual", icon: Keyboard, label: "Ručno dodaj", hint: "Upiši sam" },
   ];
+
+  // Nacin uvida (30 dana nakon isteka pristupa): novi unosi traze
+  // pretplatu, pa cijela povrsina za unos miruje. Server i RLS to brane
+  // dodatno; ovo je korisnicki dio.
+  if (billingReview.review) {
+    return (
+      <AppShell>
+        <PageHeader title="Inbox" subtitle="Novi unosi čekaju pretplatu." />
+        <div className="card-soft space-y-3 p-5">
+          <p className="text-sm font-semibold text-foreground">Uvid je u tijeku</p>
+          <p className="text-sm text-muted-foreground">
+            Do {formatReviewDate(billingReview.reviewUntil)} možeš pregledavati postojeće obveze u
+            Danas i Kalendaru. Za nove unose odaberi pretplatu.
+          </p>
+          <button
+            type="button"
+            onClick={billingReview.openSubscribe}
+            className="w-full rounded-3xl px-6 py-3 text-sm font-bold text-primary-foreground"
+            style={{ backgroundImage: "var(--gradient-primary)", boxShadow: "var(--shadow-float)" }}
+          >
+            Odaberi pretplatu
+          </button>
+        </div>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell>

@@ -14,6 +14,7 @@ import { useFamilyEvents, type FamilyEvent } from "@/lib/family-events";
 import { EventDetailSheet } from "@/components/EventDetailSheet";
 import { ManualEventForm } from "@/components/ManualEventForm";
 import { useFamilyMembers, useMyFamilyId } from "@/lib/family-workspace";
+import { useBillingReview } from "@/lib/billing-review";
 import { ReminderBadge } from "@/components/ReminderBadge";
 import { useFamilyReminders } from "@/lib/reminders";
 import { monthBounds, useFamilyOccurrences } from "@/lib/recurrence";
@@ -99,6 +100,8 @@ export function KalendarPage() {
   const now = useMemo(() => new Date(), []);
   const [openId, setOpenId] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  // Nacin uvida: dodavanje miruje, pregled ostaje.
+  const { review: billingReview } = useBillingReview();
   const [openOccurrence, setOpenOccurrence] = useState<string | null>(null);
   const openEvent: FamilyEvent | null = (events ?? []).find((e) => e.id === openId) ?? null;
 
@@ -195,15 +198,17 @@ export function KalendarPage() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">Sve što te čeka, po danima</p>
         </div>
-        <button
-          type="button"
-          aria-label="Dodaj obavezu"
-          onClick={() => setAddOpen(true)}
-          className="mt-1 flex size-11 shrink-0 items-center justify-center rounded-2xl text-primary-foreground"
-          style={{ backgroundImage: "var(--gradient-primary)", boxShadow: "var(--shadow-float)" }}
-        >
-          <Plus className="size-5" strokeWidth={2.4} />
-        </button>
+        {billingReview ? null : (
+          <button
+            type="button"
+            aria-label="Dodaj obavezu"
+            onClick={() => setAddOpen(true)}
+            className="mt-1 flex size-11 shrink-0 items-center justify-center rounded-2xl text-primary-foreground"
+            style={{ backgroundImage: "var(--gradient-primary)", boxShadow: "var(--shadow-float)" }}
+          >
+            <Plus className="size-5" strokeWidth={2.4} />
+          </button>
+        )}
       </div>
 
       {showCoverageBanner ? (

@@ -441,6 +441,7 @@ export type Database = {
           enforced_at: string | null
           id: boolean
           referral_reward_cents: number
+          review_days: number
           trial_days: number
           updated_at: string
         }
@@ -449,6 +450,7 @@ export type Database = {
           enforced_at?: string | null
           id?: boolean
           referral_reward_cents?: number
+          review_days?: number
           trial_days?: number
           updated_at?: string
         }
@@ -457,6 +459,7 @@ export type Database = {
           enforced_at?: string | null
           id?: boolean
           referral_reward_cents?: number
+          review_days?: number
           trial_days?: number
           updated_at?: string
         }
@@ -1301,6 +1304,7 @@ export type Database = {
       consume_ai_quota: { Args: { _user_id: string }; Returns: number }
       can_access_event: { Args: { _event_id: string }; Returns: boolean }
       family_has_access: { Args: { _family_id: string }; Returns: boolean }
+      family_review_until: { Args: { _family_id: string }; Returns: string }
       has_active_consent: {
         Args: { _family_member_id: string; _purpose: string }
         Returns: boolean
