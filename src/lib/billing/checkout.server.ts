@@ -6,7 +6,7 @@ import { appBaseUrl, getStripe, priceIdFor, trialDays } from "./stripe.server";
 type BillingBody = { familyId?: unknown; interval?: unknown };
 
 /** Vlasnik obitelji, ili null. Pretplatom upravlja iskljucivo vlasnik (platitelj). */
-async function assertOwner(request: Request, familyId: string): Promise<string | null> {
+export async function assertOwner(request: Request, familyId: string): Promise<string | null> {
   const userId = await getRequestUserId(request);
   if (!userId) return null;
   const { data } = await supabaseAdmin

@@ -35,6 +35,21 @@ export const deleteMyAccount = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const userId = context.userId;
 
+    // Platiteljeva pretplata se raskida PRIJE brisanja (bug nadjen 7.12.:
+    // brisanje racuna nije otkazivalo Stripe pretplatu pa bi naplate
+    // nastavile). Best-effort: pad raskida ne blokira pravo na brisanje,
+    // ali se glasno zabiljezi za rucnu intervenciju.
+    try {
+      const { cancelOwnerSubscriptionOnDeletion } = await import("@/lib/billing/cancel.server");
+      await cancelOwnerSubscriptionOnDeletion(userId);
+    } catch (err) {
+      const { reportServerError } = await import("@/lib/observability.server");
+      await reportServerError(
+        "account-delete",
+        `SUB_CANCEL_FAILED ${(err as Error).message}`,
+      );
+    }
+
     const args = data.newOwnerUserId ? { _new_owner_user_id: data.newOwnerUserId } : {};
     const { error } = await context.supabase.rpc("delete_my_account", args);
     if (error) {

@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CreditCard } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { startBillingFlow } from "@/lib/billing-client";
+import { cancelSubscriptionFlow, startBillingFlow } from "@/lib/billing-client";
 import { PricingOptions } from "@/components/PricingOptions";
 import type { BillingInterval } from "@/lib/pricing";
 
@@ -39,8 +39,12 @@ export function SubscriptionCard({
   familyId: string | undefined;
   isOwner: boolean;
 }) {
+  const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Jednostrani raskid (EU zahtjev): potvrda prije, poruka s rokom poslije.
+  const [cancelConfirm, setCancelConfirm] = useState(false);
+  const [cancelDone, setCancelDone] = useState<string | null>(null);
 
   const { data: subscription } = useQuery({
     queryKey: ["family-subscription", familyId],
@@ -114,6 +118,28 @@ export function SubscriptionCard({
     }
   }
 
+  async function cancelNow() {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await cancelSubscriptionFlow(familyId!);
+      const until = formatDate(result.accessUntil);
+      setCancelDone(
+        `Raskid je proveden${until ? `, pretplata vrijedi do ${until}` : ""}. ${
+          result.emailed
+            ? "Potvrda primitka raskida poslana je na tvoj e-mail."
+            : "Potvrdu primitka nismo uspjeli poslati e-mailom; raskid svejedno vrijedi."
+        }`,
+      );
+      setCancelConfirm(false);
+      await queryClient.invalidateQueries({ queryKey: ["family-subscription", familyId] });
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="mt-7 rounded-3xl border border-border p-5">
       <div className="flex items-center gap-2">
@@ -136,14 +162,59 @@ export function SubscriptionCard({
                 : null}
       </p>
       {hasLiveSubscription ? (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void open("/api/billing/portal")}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-3xl border border-border px-6 py-3 text-sm font-semibold text-accent-foreground disabled:opacity-60"
-        >
-          Upravljaj pretplatom
-        </button>
+        <>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void open("/api/billing/portal")}
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-3xl border border-border px-6 py-3 text-sm font-semibold text-accent-foreground disabled:opacity-60"
+          >
+            Upravljaj pretplatom
+          </button>
+          {!subscription?.cancel_at_period_end && !cancelDone ? (
+            cancelConfirm ? (
+              <div className="mt-3 space-y-3 rounded-2xl bg-primary-soft p-4">
+                <p className="text-sm leading-relaxed text-accent-foreground">
+                  Raskidom pretplata prestaje na kraju plaćenog razdoblja
+                  {periodEnd ? ` (${periodEnd})` : ""} i daljnjih naplata nema. Potvrdu primitka
+                  raskida šaljemo ti e-mailom.
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setCancelConfirm(false)}
+                    className="flex-1 rounded-2xl border border-border bg-background px-4 py-2.5 text-sm font-semibold text-muted-foreground"
+                  >
+                    Odustani
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void cancelNow()}
+                    className="flex-1 rounded-2xl bg-destructive px-4 py-2.5 text-sm font-bold text-destructive-foreground disabled:opacity-60"
+                  >
+                    {busy ? "Raskidam…" : "Potvrdi raskid"}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setCancelConfirm(true)}
+                className="mt-2 w-full rounded-3xl px-6 py-2 text-sm font-semibold text-muted-foreground underline underline-offset-2"
+              >
+                Raskini pretplatu
+              </button>
+            )
+          ) : null}
+          {cancelDone ? (
+            <p className="mt-3 rounded-2xl bg-primary-soft px-4 py-3 text-sm leading-relaxed text-accent-foreground">
+              {cancelDone}
+            </p>
+          ) : null}
+        </>
       ) : (
         <div className="mt-4">
           <PricingOptions

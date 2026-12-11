@@ -11,8 +11,13 @@ const state = {
   invoiceJobs: [] as UpsertRow[],
   lookupFamilyByCustomer: null as string | null,
   chargeInvoiceId: null as string | null,
+  chargeCustomerId: null as string | null,
   invoicePayments: [] as { invoice: string }[],
   firstPaidMarks: [] as UpsertRow[],
+  disputeSubId: null as string | null,
+  disputeSubStatus: "active",
+  subCancels: [] as string[],
+  adminAlerts: [] as { subject: string; lines: string[] }[],
 };
 
 /* getStripe se mocka: potpis ide kroz pravi webhooks modul, a mrezni pozivi
@@ -20,11 +25,20 @@ const state = {
 vi.mock("./stripe.server", () => ({
   getStripe: () => ({
     webhooks: stripeForSigning.webhooks,
-    charges: { retrieve: async () => ({ invoice: state.chargeInvoiceId }) },
+    charges: {
+      retrieve: async () => ({
+        invoice: state.chargeInvoiceId,
+        customer: state.chargeCustomerId,
+      }),
+    },
     invoicePayments: { list: async () => ({ data: state.invoicePayments }) },
     subscriptions: {
       retrieve: async (id: string) => {
         throw new Error(`subscriptions.retrieve nije mockan (${id})`);
+      },
+      cancel: async (id: string) => {
+        state.subCancels.push(id);
+        return { id, status: "canceled" };
       },
     },
   }),
@@ -61,9 +75,14 @@ vi.mock("@/integrations/supabase/client.server", () => ({
           select: () => ({
             eq: () => ({
               maybeSingle: async () => ({
-                data: state.lookupFamilyByCustomer
-                  ? { family_id: state.lookupFamilyByCustomer }
-                  : null,
+                data:
+                  state.lookupFamilyByCustomer || state.disputeSubId
+                    ? {
+                        family_id: state.lookupFamilyByCustomer,
+                        stripe_subscription_id: state.disputeSubId,
+                        status: state.disputeSubStatus,
+                      }
+                    : null,
               }),
             }),
           }),
@@ -80,6 +99,14 @@ vi.mock("@/integrations/supabase/client.server", () => ({
       throw new Error(`unexpected table ${table}`);
     },
   },
+}));
+
+vi.mock("@/lib/observability.server", () => ({
+  sendAdminAlert: async (subject: string, lines: string[]) => {
+    state.adminAlerts.push({ subject, lines });
+    return true;
+  },
+  reportServerError: async () => undefined,
 }));
 
 const SECRET = "whsec_test_tajna";
@@ -130,8 +157,13 @@ beforeEach(() => {
   state.invoiceJobs = [];
   state.lookupFamilyByCustomer = null;
   state.chargeInvoiceId = null;
+  state.chargeCustomerId = null;
   state.invoicePayments = [];
   state.firstPaidMarks = [];
+  state.disputeSubId = null;
+  state.disputeSubStatus = "active";
+  state.subCancels = [];
+  state.adminAlerts = [];
 });
 
 afterEach(() => {
@@ -457,4 +489,83 @@ describe("handleStripeWebhookRequest", () => {
       plan_interval: "year",
     });
   });
+
+  it("alerts admins when a dispute is opened, without touching the subscription", async () => {
+    const res = await handleStripeWebhookRequest(
+      signedRequest({
+        id: "evt_dispute_1",
+        object: "event",
+        type: "charge.dispute.created",
+        data: {
+          object: {
+            id: "dp_1",
+            object: "dispute",
+            amount: 799,
+            currency: "eur",
+            reason: "fraudulent",
+            status: "needs_response",
+            charge: "ch_1",
+          },
+        },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(state.adminAlerts).toHaveLength(1);
+    expect(state.adminAlerts[0]!.subject).toContain("dispute otvoren");
+    expect(state.adminAlerts[0]!.lines.join("\n")).toContain("7.99");
+    expect(state.subCancels).toEqual([]);
+  });
+
+  it("cancels the subscription immediately when a dispute is lost", async () => {
+    state.chargeCustomerId = "cus_1";
+    state.disputeSubId = "sub_1";
+    const res = await handleStripeWebhookRequest(
+      signedRequest({
+        id: "evt_dispute_2",
+        object: "event",
+        type: "charge.dispute.closed",
+        data: {
+          object: {
+            id: "dp_2",
+            object: "dispute",
+            amount: 799,
+            currency: "eur",
+            reason: "fraudulent",
+            status: "lost",
+            charge: "ch_1",
+          },
+        },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(state.subCancels).toEqual(["sub_1"]);
+    expect(state.adminAlerts[0]!.subject).toContain("zatvoren (lost)");
+  });
+
+  it("does not cancel anything when a dispute is won", async () => {
+    state.chargeCustomerId = "cus_1";
+    state.disputeSubId = "sub_1";
+    const res = await handleStripeWebhookRequest(
+      signedRequest({
+        id: "evt_dispute_3",
+        object: "event",
+        type: "charge.dispute.closed",
+        data: {
+          object: {
+            id: "dp_3",
+            object: "dispute",
+            amount: 799,
+            currency: "eur",
+            reason: "fraudulent",
+            status: "won",
+            charge: "ch_1",
+          },
+        },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(state.subCancels).toEqual([]);
+    expect(state.adminAlerts).toHaveLength(1);
+  });
+
 });

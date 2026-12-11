@@ -109,9 +109,53 @@ async function handleEvent(stripe: Stripe, event: Stripe.Event): Promise<void> {
       await enqueueStornoFromRefund(stripe, event.data.object as Stripe.Refund);
       return;
     }
+    /* Osporene uplate (ZAVRSNA PROVJERA 7.12.): otvaranje disputea odmah
+       javlja administratorima (rjesava se rucno u Stripe dashboardu, rok za
+       odgovor je kratak); izgubljeni dispute uz to odmah raskida pretplatu,
+       novac je vracen kupcu pa pristup prestaje. */
+    case "charge.dispute.created": {
+      await notifyDispute(event.data.object, "otvoren");
+      return;
+    }
+    case "charge.dispute.closed": {
+      const dispute = event.data.object;
+      await notifyDispute(dispute, `zatvoren (${dispute.status})`);
+      if (dispute.status === "lost") {
+        await cancelSubscriptionForDispute(stripe, dispute);
+      }
+      return;
+    }
     default:
       return;
   }
+}
+
+async function notifyDispute(dispute: Stripe.Dispute, state: string): Promise<void> {
+  const { sendAdminAlert } = await import("@/lib/observability.server");
+  const amount = (dispute.amount / 100).toFixed(2);
+  await sendAdminAlert(`Tejla Stripe: dispute ${state}`, [
+    `Dispute ${dispute.id} je ${state}.`,
+    `Iznos: ${amount} ${dispute.currency?.toUpperCase() ?? ""}, razlog: ${dispute.reason ?? "nepoznat"}.`,
+    "Pogledati Stripe dashboard (Payments -> Disputes); rok za odgovor je kratak.",
+  ]);
+}
+
+/** Izgubljeni dispute: pretplata se odmah otkazuje (bez cekanja kraja
+    razdoblja); customer.subscription.deleted event zatim sinkronizira red. */
+async function cancelSubscriptionForDispute(stripe: Stripe, dispute: Stripe.Dispute): Promise<void> {
+  const chargeId = typeof dispute.charge === "string" ? dispute.charge : dispute.charge?.id;
+  if (!chargeId) return;
+  const charge = await stripe.charges.retrieve(chargeId);
+  const customerId = typeof charge.customer === "string" ? charge.customer : charge.customer?.id;
+  if (!customerId) return;
+  const { data: sub } = await supabaseAdmin
+    .from("family_subscriptions")
+    .select("stripe_subscription_id, status")
+    .eq("stripe_customer_id", customerId)
+    .maybeSingle();
+  if (!sub?.stripe_subscription_id) return;
+  if (!["active", "trialing", "past_due", "unpaid"].includes(sub.status)) return;
+  await stripe.subscriptions.cancel(sub.stripe_subscription_id);
 }
 
 /** Invoice → subscription id; basil API ga drzi u parent.subscription_details. */
