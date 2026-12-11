@@ -120,9 +120,19 @@ export const revokeHealthConsent = createServerFn({ method: "POST" })
         deletedEvents: impact.deleteEventIds.length,
         detachedEvents: impact.detachEventIds.length,
         deletedReminders: impact.reminderCount,
+        // Zajednicki termini za pregled: naslov/biljeska mogu i dalje
+        // sadrzavati zdravstveni podatak o osobi (slobodan tekst), pa ih
+        // UI nakon povlacenja nudi na uredjivanje (Matejin zahtjev 11.12.).
+        detachedForReview: impact.detachedEvents,
       };
     }
-    return { ok: true as const, deletedEvents: 0, detachedEvents: 0, deletedReminders: 0 };
+    return {
+      ok: true as const,
+      deletedEvents: 0,
+      detachedEvents: 0,
+      deletedReminders: 0,
+      detachedForReview: [],
+    };
   });
 
 /**

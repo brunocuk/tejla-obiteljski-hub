@@ -14,6 +14,9 @@ import {
   grantHealthConsent,
   revokeHealthConsent,
 } from "@/lib/consents.functions";
+import { supabase } from "@/integrations/supabase/client";
+import { HealthDetachedReview } from "@/components/HealthDetachedReview";
+import type { DetachedHealthEvent } from "@/lib/consents.server";
 import type { FamilyMemberRow } from "@/lib/family-workspace";
 
 /** Hrvatski oblik uz broj: hrCount(2, "termin", "termina", "termina") → "2 termina". */
@@ -62,6 +65,9 @@ export function HealthConsentSection({
   // Povlacenje privole za spremanje brise zdravstvene termine (Matejina
   // odluka 23.11., opcija b), pa prije potvrde prikazujemo sto ce se izbrisati.
   const [revokePreview, setRevokePreview] = useState<RevokePreview | null>(null);
+  // Nakon povlacenja: zajednicki termini s kojih je osoba uklonjena, za
+  // pregled naslova/biljeski (zdravstveni podatak u slobodnom tekstu).
+  const [reviewEvents, setReviewEvents] = useState<DetachedHealthEvent[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -101,8 +107,14 @@ export function HealthConsentSection({
     setBusy(true);
     setError("");
     try {
-      if (enable) await grant({ data: { familyMemberId: member.id, purpose } });
-      else await revoke({ data: { familyMemberId: member.id, purpose } });
+      if (enable) {
+        await grant({ data: { familyMemberId: member.id, purpose } });
+      } else {
+        const result = await revoke({ data: { familyMemberId: member.id, purpose } });
+        if (purpose === "zdravstveno-spremanje" && result.detachedForReview.length) {
+          setReviewEvents(result.detachedForReview);
+        }
+      }
       await queryClient.invalidateQueries({ queryKey: ["member-consents", familyId] });
       if (!enable && purpose === "zdravstveno-spremanje") {
         // Uz privolu su obrisani i zdravstveni termini clana.
@@ -269,6 +281,21 @@ export function HealthConsentSection({
           </div>
         ))
       )}
+      {reviewEvents?.length ? (
+        <HealthDetachedReview
+          memberName={name}
+          events={reviewEvents}
+          onSave={async (id, title, notes) => {
+            const { error: saveError } = await supabase
+              .from("family_events")
+              .update({ title, notes: notes || null })
+              .eq("id", id);
+            if (saveError) throw new Error(saveError.message);
+            await queryClient.invalidateQueries({ queryKey: ["family-events", familyId] });
+          }}
+          onDone={() => setReviewEvents(null)}
+        />
+      ) : null}
       {error ? <p className="text-sm font-medium text-destructive">{error}</p> : null}
       <p className="text-xs leading-relaxed text-muted-foreground">
         Obje opcije su početno isključene i mogu se povući zasebno u bilo kojem trenutku. Obične

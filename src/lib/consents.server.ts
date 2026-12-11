@@ -90,6 +90,13 @@ export async function revokeActiveConsent(filter: {
 // (cija privola i dalje vrijedi) ostaju. Povlacenje AI privole NE brise nista,
 // samo zaustavlja daljnju AI obradu (postojece ponasanje).
 
+export type DetachedHealthEvent = {
+  id: string;
+  title: string | null;
+  date: string | null;
+  notes: string | null;
+};
+
 export type HealthDataImpact = {
   /** termini (i zadaci) u kojima je clan jedina osoba: brisu se u cijelosti */
   deleteEventIds: string[];
@@ -97,9 +104,18 @@ export type HealthDataImpact = {
   detachEventIds: string[];
   /** podsjetnici koji nestaju s terminima iz deleteEventIds (kaskada) */
   reminderCount: number;
+  /** detalji zajednickih termina, za naknadni pregled naslova i biljeski
+      (Matejin zahtjev 7.12./11.12.: zdravstveni podatak moze ostati u
+      slobodnom tekstu termina i nakon uklanjanja osobe) */
+  detachedEvents: DetachedHealthEvent[];
 };
 
-const EMPTY_IMPACT: HealthDataImpact = { deleteEventIds: [], detachEventIds: [], reminderCount: 0 };
+const EMPTY_IMPACT: HealthDataImpact = {
+  deleteEventIds: [],
+  detachEventIds: [],
+  reminderCount: 0,
+  detachedEvents: [],
+};
 
 export async function collectHealthDataImpact(familyMemberId: string): Promise<HealthDataImpact> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -139,7 +155,21 @@ export async function collectHealthDataImpact(familyMemberId: string): Promise<H
       .in("event_id", deleteEventIds);
     reminderCount = count ?? 0;
   }
-  return { deleteEventIds, detachEventIds, reminderCount };
+
+  let detachedEvents: DetachedHealthEvent[] = [];
+  if (detachEventIds.length) {
+    const { data: detailRows, error: detailsError } = await supabaseAdmin
+      .from("family_events")
+      .select("id, title, date, notes")
+      .in("id", detachEventIds)
+      .eq("is_health", true);
+    if (detailsError) {
+      throw new Error("Provjera zdravstvenih termina nije uspjela. Pokušaj ponovno.");
+    }
+    detachedEvents = (detailRows ?? []) as DetachedHealthEvent[];
+  }
+
+  return { deleteEventIds, detachEventIds, reminderCount, detachedEvents };
 }
 
 export async function deleteMemberHealthData(familyMemberId: string): Promise<HealthDataImpact> {

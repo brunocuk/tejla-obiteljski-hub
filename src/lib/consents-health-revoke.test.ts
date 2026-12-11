@@ -6,7 +6,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = {
   eventMembers: [] as Array<{ event_id: string; family_member_id: string }>,
-  events: [] as Array<{ id: string; is_health: boolean }>,
+  events: [] as Array<{
+    id: string;
+    is_health: boolean;
+    title?: string | null;
+    date?: string | null;
+    notes?: string | null;
+  }>,
   reminders: [] as Array<{ id: string; event_id: string }>,
   deletedEventIds: [] as string[],
   detachCalls: [] as Array<{ member: string; eventIds: string[] }>,
@@ -49,7 +55,12 @@ vi.mock("@/integrations/supabase/client.server", () => ({
               eq: async () => ({
                 data: db.events
                   .filter((e) => ids.includes(e.id) && e.is_health)
-                  .map((e) => ({ id: e.id })),
+                  .map((e) => ({
+                    id: e.id,
+                    title: e.title ?? null,
+                    date: e.date ?? null,
+                    notes: e.notes ?? null,
+                  })),
                 error: null,
               }),
             }),
@@ -93,7 +104,7 @@ describe("collectHealthDataImpact", () => {
   it("razdvaja samostalne i zajednicke zdravstvene termine, broji podsjetnike", async () => {
     db.events = [
       { id: "e-solo", is_health: true },
-      { id: "e-shared", is_health: true },
+      { id: "e-shared", is_health: true, title: "Pregled kod dr. Novak", date: "2026-12-20" },
       { id: "e-obican", is_health: false },
     ];
     db.eventMembers = [
@@ -112,18 +123,32 @@ describe("collectHealthDataImpact", () => {
     expect(impact.detachEventIds).toEqual(["e-shared"]);
     // broje se samo podsjetnici termina koji se brisu u cijelosti
     expect(impact.reminderCount).toBe(2);
+    // zajednicki termini dolaze s detaljima za pregled naslova/biljeski
+    expect(impact.detachedEvents).toEqual([
+      { id: "e-shared", title: "Pregled kod dr. Novak", date: "2026-12-20", notes: null },
+    ]);
   });
 
   it("clan bez zdravstvenih termina: nista za brisanje", async () => {
     db.events = [{ id: "e-obican", is_health: false }];
     db.eventMembers = [{ event_id: "e-obican", family_member_id: MEMBER }];
     const impact = await collectHealthDataImpact(MEMBER);
-    expect(impact).toEqual({ deleteEventIds: [], detachEventIds: [], reminderCount: 0 });
+    expect(impact).toEqual({
+      deleteEventIds: [],
+      detachEventIds: [],
+      reminderCount: 0,
+      detachedEvents: [],
+    });
   });
 
   it("clan bez ijednog termina: nista za brisanje", async () => {
     const impact = await collectHealthDataImpact(MEMBER);
-    expect(impact).toEqual({ deleteEventIds: [], detachEventIds: [], reminderCount: 0 });
+    expect(impact).toEqual({
+      deleteEventIds: [],
+      detachEventIds: [],
+      reminderCount: 0,
+      detachedEvents: [],
+    });
   });
 });
 
