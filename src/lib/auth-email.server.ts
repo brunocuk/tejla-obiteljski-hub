@@ -170,7 +170,7 @@ export async function buildAuthEmail(payload: AuthEmailPayload): Promise<Rendere
       const { SignupEmail } = await import("@/lib/email-templates/signup");
       return {
         to,
-        subject: "Potvrdi svoju e-mail adresu",
+        subject: "Potvrdi svoju e-mail adresu za Tejlu",
         element: React.createElement(SignupEmail, {
           siteName: SITE_NAME,
           siteUrl,
@@ -185,15 +185,22 @@ export async function buildAuthEmail(payload: AuthEmailPayload): Promise<Rendere
       const inviterName = metaString(meta, "invited_by_name");
       const inviterEmail = metaString(meta, "invited_by_email");
       const familyName = metaString(meta, "family_name");
+      // Dječja pozivnica ima vlastitu kopiju (Matejin predložak br. 4);
+      // bez metadata (stare/ručne pozivnice) vrijedi odrasla varijanta.
+      const isChild = metaString(meta, "invited_role") === "child";
       return {
         to,
-        subject: inviterName ? `${inviterName} te poziva u Tejlu` : "Pozvan/a si u Tejlu",
+        subject:
+          isChild || !inviterName
+            ? "Stigla ti je pozivnica za Tejlu"
+            : `${inviterName} šalje ti poziv u Tejlu`,
         element: React.createElement(InviteEmail, {
           siteName: SITE_NAME,
           siteUrl,
           confirmationUrl,
           inviterName,
           familyName,
+          variant: isChild ? ("child" as const) : ("adult" as const),
         }),
         ...(inviterEmail.includes("@") ? { replyTo: inviterEmail } : {}),
       };
@@ -210,7 +217,7 @@ export async function buildAuthEmail(payload: AuthEmailPayload): Promise<Rendere
       const { RecoveryEmail } = await import("@/lib/email-templates/recovery");
       return {
         to,
-        subject: "Postavi novu lozinku",
+        subject: "Postavi novu lozinku za Tejlu",
         element: React.createElement(RecoveryEmail, { siteName: SITE_NAME, confirmationUrl }),
       };
     }
@@ -219,7 +226,7 @@ export async function buildAuthEmail(payload: AuthEmailPayload): Promise<Rendere
       const newEmail = payload.user.new_email ?? "";
       return {
         to,
-        subject: "Potvrdi novu e-mail adresu",
+        subject: "Potvrdi novu e-mail adresu za Tejlu",
         element: React.createElement(EmailChangeEmail, {
           siteName: SITE_NAME,
           oldEmail: to,

@@ -157,7 +157,8 @@ async function sendZeroInvoiceEmail(
   invoiceNumber: string | null,
   pdf: Uint8Array,
 ): Promise<boolean> {
-  const subject = invoiceNumber ? `Tvoj Tejla račun br. ${invoiceNumber}` : "Tvoj Tejla račun";
+  /* Kopija: Matejin predlozak br. 18 (konacni tekstovi, 14.12.2026.). */
+  const subject = "Tvoj račun za Tejlu iznosi 0,00 €";
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -170,13 +171,16 @@ async function sendZeroInvoiceEmail(
         to: [email],
         subject,
         text: [
-          "Bok,",
+          "Bok!",
           "",
-          "u prilogu je tvoj račun za Tejla pretplatu. Iznos računa je 0,00 EUR jer je naplata u cijelosti pokrivena Tejla kreditom iz programa preporuka.",
+          "Tvoj Tejla kredit pokrio je cijeli iznos pretplate za ovo razdoblje. Konačni iznos računa je 0,00 € i s kartice ti ništa nije naplaćeno.",
           "",
-          "Ako imaš pitanje, piši nam na tejla@tejla.app.",
+          "Račun je u prilogu. Hvala ti što preporučuješ Tejlu!",
           "",
-          "Tejla pamti. Ti živiš.",
+          "Ako imaš pitanje o računu ili kreditu, piši nam na tejla@tejla.app.",
+          "",
+          "Lijep pozdrav,",
+          "Tejla",
         ].join("\n"),
         attachments: [
           {

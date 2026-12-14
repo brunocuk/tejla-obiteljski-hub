@@ -17,14 +17,17 @@ export const Route = createFileRoute("/api/public/hooks/invoice-jobs")({
         const result = await processInvoiceJobs();
         const { processReferrals } = await import("@/lib/billing/referrals.server");
         const referrals = await processReferrals();
+        const { processLifecycleEmails } = await import("@/lib/billing/lifecycle-emails.server");
+        const lifecycle = await processLifecycleEmails();
         const { heartbeat } = await import("@/lib/observability.server");
         await heartbeat("invoice-jobs", {
           processed: result.processed,
           issued: result.issued.length,
           failed: result.failed.length,
           referralsCredited: referrals.credited,
+          trialWelcomesSent: lifecycle.trialWelcomesSent,
         });
-        return Response.json({ ...result, referrals });
+        return Response.json({ ...result, referrals, lifecycle });
       },
     },
   },

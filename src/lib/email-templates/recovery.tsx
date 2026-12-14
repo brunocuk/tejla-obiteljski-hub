@@ -7,6 +7,7 @@ import {
   Head,
   Heading,
   Html,
+  Link,
   Preview,
   Text,
 } from '@react-email/components'
@@ -16,24 +17,37 @@ interface RecoveryEmailProps {
   confirmationUrl: string
 }
 
+/* Kopija: Matejin predložak br. 19 (konačni tekstovi, 14.12.2026.). */
 export const RecoveryEmail = ({
   siteName,
   confirmationUrl,
 }: RecoveryEmailProps) => (
   <Html lang="hr" dir="ltr">
     <Head />
-    <Preview>Ponovno postavi lozinku za {siteName}</Preview>
+    <Preview>Postavi novu lozinku za {siteName}</Preview>
     <Body style={main}>
       <Container style={container}>
-        <Heading style={h1}>Ponovno postavljanje lozinke</Heading>
+        <Heading style={h1}>Postavi novu lozinku</Heading>
+        <Text style={text}>Bok!</Text>
         <Text style={text}>
-          Zaprimili smo zahtjev za promjenu lozinke za {siteName}. Klikni na gumb ispod i postavi novu lozinku.
+          Za tvoj račun u Tejli zaprimljen je zahtjev za postavljanje nove
+          lozinke.
         </Text>
         <Button style={button} href={confirmationUrl}>
           Postavi novu lozinku
         </Button>
+        <Text style={text}>
+          Ako zahtjev ne prepoznaješ, ovu poruku možeš zanemariti. Ako poveznica
+          ne radi ili i dalje ne možeš pristupiti računu, piši nam na{' '}
+          <Link href="mailto:tejla@tejla.app" style={link}>
+            tejla@tejla.app
+          </Link>
+          .
+        </Text>
         <Text style={footer}>
-          Ako nisi zatražio/la promjenu lozinke, zanemari ovu poruku — lozinka ostaje nepromijenjena.
+          Lijep pozdrav,
+          <br />
+          {siteName}
         </Text>
       </Container>
     </Body>
@@ -44,6 +58,7 @@ export default RecoveryEmail
 
 const main = { backgroundColor: '#ffffff', fontFamily: 'Arial, sans-serif' }
 const container = { padding: '20px 25px' }
+const link = { color: '#8D6B78', textDecoration: 'underline' }
 const h1 = {
   fontSize: '22px',
   fontWeight: 'bold' as const,

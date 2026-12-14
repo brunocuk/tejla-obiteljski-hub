@@ -61,7 +61,7 @@ export async function handleCancelRequest(request: Request): Promise<Response> {
     );
   if (syncError) console.error("CANCEL_SYNC_FAILED", syncError.code);
 
-  const emailed = await sendCancellationReceipt(userId, row.current_period_end);
+  const emailed = await sendCancellationReceipt(userId);
   return Response.json({ ok: true, accessUntil: row.current_period_end, emailed });
 }
 
@@ -101,15 +101,17 @@ export async function cancelOwnerSubscriptionOnDeletion(userId: string): Promise
       { onConflict: "family_id" },
     );
   /* Potvrda ide prije brisanja auth racuna, dok adresa jos postoji. */
-  await sendCancellationReceipt(userId, row.current_period_end);
+  await sendCancellationReceipt(userId);
   return true;
 }
 
-/** Potvrda primitka raskida na trajnom mediju (e-mail kroz Resend). */
-async function sendCancellationReceipt(
-  userId: string,
-  accessUntilIso: string | null,
-): Promise<boolean> {
+/**
+ * Potvrda primitka raskida na trajnom mediju (e-mail kroz Resend).
+ * Kopija: Matejin predlozak br. 16 (konacni tekstovi, 14.12.2026.). Obavijest
+ * o ishodu iz predloska je mail br. 15 (iskljucena automatska obnova), salje
+ * ga webhook kad cancel_at_period_end potvrdi prijelaz.
+ */
+async function sendCancellationReceipt(userId: string): Promise<boolean> {
   const apiKey = process.env["RESEND_API_KEY"];
   if (!apiKey) return false;
 
@@ -120,15 +122,15 @@ async function sendCancellationReceipt(
     return false;
   }
 
-  const hr = new Intl.DateTimeFormat("hr-HR", {
+  const now = new Date();
+  const datum = new Intl.DateTimeFormat("hr-HR", {
     dateStyle: "medium",
+    timeZone: "Europe/Zagreb",
+  }).format(now);
+  const vrijeme = new Intl.DateTimeFormat("hr-HR", {
     timeStyle: "short",
     timeZone: "Europe/Zagreb",
-  });
-  const receivedLine = `Primili smo tvoj raskid pretplate ${hr.format(new Date())} i on je odmah proveden. Daljnjih naplata neće biti.`;
-  const accessLine = accessUntilIso
-    ? `Pretplata vrijedi do ${new Intl.DateTimeFormat("hr-HR", { dateStyle: "medium", timeZone: "Europe/Zagreb" }).format(new Date(accessUntilIso))}; do tada Tejla radi kao i dosad, a nakon toga još 30 dana možeš pregledavati postojeće obveze i preuzeti svoje podatke.`
-    : "Do kraja plaćenog razdoblja Tejla radi kao i dosad, a nakon toga još 30 dana možeš pregledavati postojeće obveze i preuzeti svoje podatke.";
+  }).format(now);
 
   try {
     const res = await fetch("https://api.resend.com/emails", {
@@ -137,19 +139,17 @@ async function sendCancellationReceipt(
       body: JSON.stringify({
         from: process.env["AUTH_EMAIL_FROM"] ?? "Tejla <noreply@tejla.app>",
         to: [email],
-        subject: "Potvrda raskida Tejla pretplate",
+        reply_to: "tejla@tejla.app",
+        subject: "Zaprimili smo tvoj zahtjev za raskid pretplate",
         text: [
-          "Bok,",
+          "Bok!",
           "",
-          receivedLine,
+          `Tvoj zahtjev za raskid pretplate na Tejlu zaprimljen je ${datum} u ${vrijeme}.`,
           "",
-          accessLine,
+          "Hvala ti na poruci. O ishodu zahtjeva obavijestit ćemo te e-mailom. Ako imaš pitanje ili želiš nešto dodati, možeš odgovoriti na ovu poruku.",
           "",
-          "Ako se predomisliš, pretplatu u aplikaciji možeš ponovno uključiti u bilo kojem trenutku.",
-          "",
-          "Ako imaš pitanje, piši nam na tejla@tejla.app.",
-          "",
-          "Tejla pamti. Ti živiš.",
+          "Lijep pozdrav,",
+          "Tejla",
         ].join("\n"),
       }),
     });

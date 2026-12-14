@@ -125,6 +125,8 @@ export const sendFamilyInvite = createServerFn({ method: "POST" })
         invited_by_name: inviterProfile?.name?.trim() ?? "",
         invited_by_email: callerEmail,
         family_name: family?.name?.trim() ?? "",
+        // Auth-email hook po ovome bira dječju ili odraslu kopiju pozivnice.
+        invited_role: data.role,
       },
     });
 

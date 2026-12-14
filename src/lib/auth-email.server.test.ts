@@ -148,11 +148,11 @@ describe("buildConfirmationUrl", () => {
 
 describe("buildAuthEmail", () => {
   it.each([
-    ["signup", "Potvrdi svoju e-mail adresu"],
-    ["invite", "Pozvan/a si u Tejlu"],
+    ["signup", "Potvrdi svoju e-mail adresu za Tejlu"],
+    ["invite", "Stigla ti je pozivnica za Tejlu"],
     ["magiclink", "Tvoj link za prijavu"],
-    ["recovery", "Postavi novu lozinku"],
-    ["email_change", "Potvrdi novu e-mail adresu"],
+    ["recovery", "Postavi novu lozinku za Tejlu"],
+    ["email_change", "Potvrdi novu e-mail adresu za Tejlu"],
     ["reauthentication", "Tvoj kontrolni kod"],
   ])("maps %s to a Croatian subject", async (actionType, subject) => {
     process.env["SUPABASE_URL"] = "https://x.supabase.co";
@@ -173,9 +173,24 @@ describe("buildAuthEmail", () => {
       invited_by_name: "Mateja",
       invited_by_email: "mateja@example.com",
       family_name: "Obitelj Hajdinjak",
+      invited_role: "parent",
     };
     const email = await buildAuthEmail(payload);
-    expect(email?.subject).toBe("Mateja te poziva u Tejlu");
+    expect(email?.subject).toBe("Mateja šalje ti poziv u Tejlu");
+    expect(email?.replyTo).toBe("mateja@example.com");
+  });
+
+  it("uses the child invite copy when invited_role is child", async () => {
+    process.env["SUPABASE_URL"] = "https://x.supabase.co";
+    const payload = payloadFor("invite");
+    payload.user.user_metadata = {
+      invited_by_name: "Mateja",
+      invited_by_email: "mateja@example.com",
+      family_name: "Obitelj Hajdinjak",
+      invited_role: "child",
+    };
+    const email = await buildAuthEmail(payload);
+    expect(email?.subject).toBe("Stigla ti je pozivnica za Tejlu");
     expect(email?.replyTo).toBe("mateja@example.com");
   });
 
@@ -184,7 +199,7 @@ describe("buildAuthEmail", () => {
     const payload = payloadFor("invite");
     payload.user.user_metadata = { invited_by_name: 42, invited_by_email: "nije-mail" };
     const email = await buildAuthEmail(payload);
-    expect(email?.subject).toBe("Pozvan/a si u Tejlu");
+    expect(email?.subject).toBe("Stigla ti je pozivnica za Tejlu");
     expect(email?.replyTo).toBeUndefined();
   });
 });
@@ -245,7 +260,7 @@ describe("handleAuthEmailRequest", () => {
     const sent = JSON.parse(String(init?.body));
     expect(sent.to).toEqual(["ana@example.com"]);
     expect(sent.from).toBe("Tejla <noreply@tejla.app>");
-    expect(sent.subject).toBe("Postavi novu lozinku");
+    expect(sent.subject).toBe("Postavi novu lozinku za Tejlu");
     expect(sent.html).toContain("x.supabase.co/auth/v1/verify");
     expect(sent.text).toContain("auth/v1/verify");
   });
@@ -278,10 +293,10 @@ describe("handleAuthEmailRequest", () => {
 
     expect(res.status).toBe(200);
     const sent = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
-    expect(sent.subject).toBe("Mateja te poziva u Tejlu");
+    expect(sent.subject).toBe("Mateja šalje ti poziv u Tejlu");
     expect(sent.reply_to).toBe("mateja@example.com");
     expect(sent.html).toContain("Obitelj Hajdinjak");
-    expect(sent.text).toContain("Mateja te poziva");
+    expect(sent.text).toContain("Mateja poziva te");
   });
 
   it("returns 400 for unknown action types after a valid signature", async () => {

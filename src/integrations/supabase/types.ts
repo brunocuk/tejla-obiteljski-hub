@@ -101,6 +101,27 @@ export type Database = {
         }
         Relationships: []
       }
+      lifecycle_emails: {
+        Row: {
+          family_id: string
+          id: string
+          kind: string
+          sent_at: string
+        }
+        Insert: {
+          family_id: string
+          id?: string
+          kind: string
+          sent_at?: string
+        }
+        Update: {
+          family_id?: string
+          id?: string
+          kind?: string
+          sent_at?: string
+        }
+        Relationships: []
+      }
       referral_codes: {
         Row: {
           code: string

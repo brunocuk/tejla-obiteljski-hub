@@ -32,21 +32,27 @@ export function inactiveMonths(): number {
 
 type Candidate = { user_id: string; email: string; last_activity: string };
 
+/* Kopija: Matejin predlozak br. 21 (konacni tekstovi, 14.12.2026.). */
 function warningEmail(email: string, deleteAfterIso: string): { subject: string; text: string } {
-  const date = new Date(deleteAfterIso);
-  const hr = `${date.getUTCDate()}.${date.getUTCMonth() + 1}.${date.getUTCFullYear()}.`;
+  const hr = new Intl.DateTimeFormat("hr-HR", {
+    dateStyle: "medium",
+    timeZone: "Europe/Zagreb",
+  }).format(new Date(deleteAfterIso));
   return {
-    subject: "Tvoj Tejla račun miruje. Čuvamo ga još 30 dana.",
+    subject: "Želiš li zadržati svoj račun u Tejli?",
     text: [
-      "Bok,",
+      "Bok!",
       "",
-      "tvoj Tejla račun nije korišten više od 12 mjeseci. Ako ga želiš zadržati, dovoljno je da se prijaviš na https://app.tejla.app u sljedećih 30 dana.",
+      `Prošlo je 12 mjeseci od tvoje zadnje prijave u Tejlu, a trenutačno nemaš aktivan pristup obiteljskom prostoru. Tvoj je račun predviđen za brisanje ${hr}`,
       "",
-      `Ako prijave ne bude do ${hr}, račun i podaci povezani s njim bit će trajno izbrisani, u skladu s Pravilima privatnosti (https://app.tejla.app/privatnost).`,
+      "Ako ga želiš zadržati, dovoljno je da se do tog datuma prijaviš u Tejlu.",
       "",
-      "Ako imaš pitanje, piši nam na tejla@tejla.app.",
+      "Prijavi se u Tejlu: https://app.tejla.app",
       "",
-      "Tejla pamti. Ti živiš.",
+      "Ako se ne možeš prijaviti ili ti treba pomoć, piši nam na tejla@tejla.app.",
+      "",
+      "Lijep pozdrav,",
+      "Tejla",
     ].join("\n"),
   };
 }

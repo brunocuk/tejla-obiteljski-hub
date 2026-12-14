@@ -19,10 +19,9 @@ interface SignupEmailProps {
   confirmationUrl: string
 }
 
+/* Kopija: Matejin predložak br. 3 (konačni tekstovi, 14.12.2026.). */
 export const SignupEmail = ({
   siteName,
-  siteUrl,
-  recipient,
   confirmationUrl,
 }: SignupEmailProps) => (
   <Html lang="hr" dir="ltr">
@@ -30,26 +29,27 @@ export const SignupEmail = ({
     <Preview>Potvrdi svoju e-mail adresu za {siteName}</Preview>
     <Body style={main}>
       <Container style={container}>
-        <Heading style={h1}>Potvrdi e-mail adresu</Heading>
+        <Heading style={h1}>Potvrdi svoju e-mail adresu</Heading>
+        <Text style={text}>Bok!</Text>
         <Text style={text}>
-          Hvala što si se registrirao/la na{' '}
-          <Link href={siteUrl} style={link}>
-            <strong>{siteName}</strong>
-          </Link>
-          .
-        </Text>
-        <Text style={text}>
-          Potvrdi svoju e-mail adresu (
-          <Link href={`mailto:${recipient}`} style={link}>
-            {recipient}
-          </Link>
-          ) klikom na gumb ispod:
+          Hvala ti na prijavi u {siteName}. Potvrdi e-mail adresu za dovršetak
+          registracije.
         </Text>
         <Button style={button} href={confirmationUrl}>
-          Potvrdi e-mail
+          Potvrdi e-mail adresu
         </Button>
+        <Text style={text}>
+          Ako ovu registraciju ne prepoznaješ, poruku možeš zanemariti. Ako
+          poveznica ne radi, javi se na{' '}
+          <Link href="mailto:tejla@tejla.app" style={link}>
+            tejla@tejla.app
+          </Link>
+          . Rado ćemo pomoći.
+        </Text>
         <Text style={footer}>
-          Ako nisi izradio/la račun, slobodno zanemari ovu poruku.
+          Lijep pozdrav,
+          <br />
+          {siteName}
         </Text>
       </Container>
     </Body>

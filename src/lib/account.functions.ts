@@ -58,6 +58,11 @@ export const deleteMyAccount = createServerFn({ method: "POST" })
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
+    // Adresa se biljezi prije brisanja auth racuna: potvrda brisanja
+    // (Matejin predlozak br. 22) ide tek nakon dovrsetka.
+    const { data: userData } = await supabaseAdmin.auth.admin.getUserById(userId);
+    const email = userData?.user?.email ?? "";
+
     const { error: authError } = await supabaseAdmin.auth.admin.deleteUser(userId);
     // "not found" means a previous attempt already got this far - keep going.
     if (authError && !/not\s*found/i.test(authError.message)) {
@@ -69,6 +74,13 @@ export const deleteMyAccount = createServerFn({ method: "POST" })
       .from("account_deletion_requests")
       .update({ status: "completed", completed_at: new Date().toISOString(), user_id: null })
       .eq("user_id", userId);
+
+    if (email) {
+      const { sendAccountDeletionConfirmation } = await import(
+        "@/lib/account-deletion-email.server"
+      );
+      await sendAccountDeletionConfirmation(email);
+    }
 
     return { ok: true };
   });
@@ -86,6 +98,9 @@ export const finishPendingAccountDeletion = createServerFn({ method: "POST" })
     if (!data || data.status === "completed") return { pending: false };
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: userData } = await supabaseAdmin.auth.admin.getUserById(context.userId);
+    const email = userData?.user?.email ?? "";
+
     const { error } = await supabaseAdmin.auth.admin.deleteUser(context.userId);
     if (error && !/not\s*found/i.test(error.message)) return { pending: true };
 
@@ -93,6 +108,13 @@ export const finishPendingAccountDeletion = createServerFn({ method: "POST" })
       .from("account_deletion_requests")
       .update({ status: "completed", completed_at: new Date().toISOString(), user_id: null })
       .eq("user_id", context.userId);
+
+    if (email) {
+      const { sendAccountDeletionConfirmation } = await import(
+        "@/lib/account-deletion-email.server"
+      );
+      await sendAccountDeletionConfirmation(email);
+    }
 
     return { pending: false, finished: true };
   });

@@ -334,8 +334,8 @@ describe("processInvoiceJobs", () => {
     const resend = sent.find((c) => String(c.url).includes("api.resend.com"))!;
     const body = JSON.parse(resend.init!.body as string);
     expect(body.to).toEqual(["kupac@example.com"]);
-    expect(body.subject).toContain("3-TEJLA-1");
-    expect(body.text).toContain("0,00 EUR");
+    expect(body.subject).toBe("Tvoj račun za Tejlu iznosi 0,00 €");
+    expect(body.text).toContain("0,00 €");
     expect(body.attachments[0].filename).toContain("tejla-racun-3-TEJLA-1");
     expect(body.attachments[0].content.length).toBeGreaterThan(0);
 

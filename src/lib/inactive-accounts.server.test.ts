@@ -125,7 +125,7 @@ describe("processInactiveAccounts", () => {
     const sent = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]!;
     const body = JSON.parse((sent[1] as RequestInit).body as string);
     expect(body.to).toEqual(["stari@example.com"]);
-    expect(body.subject).toContain("miruje");
+    expect(body.subject).toContain("Želiš li zadržati svoj račun");
     expect(mocks.noticeInserts).toHaveLength(1);
     expect(mocks.noticeInserts[0]).toMatchObject({ user_id: "u1", email: "stari@example.com" });
     const deleteAfter = Date.parse(mocks.noticeInserts[0]!["delete_after"] as string);

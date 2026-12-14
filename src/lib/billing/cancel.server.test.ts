@@ -139,8 +139,9 @@ describe("handleCancelRequest", () => {
     const sent = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]!;
     const mail = JSON.parse((sent[1] as RequestInit).body as string);
     expect(mail.to).toEqual(["vlasnik@example.com"]);
-    expect(mail.subject).toContain("Potvrda raskida");
-    expect(mail.text).toContain("Daljnjih naplata neće biti");
+    expect(mail.subject).toContain("Zaprimili smo tvoj zahtjev za raskid");
+    expect(mail.text).toContain("zaprimljen je");
+    expect(mail.reply_to).toBe("tejla@tejla.app");
   });
 
   it("still confirms the cancellation when the receipt mail fails", async () => {

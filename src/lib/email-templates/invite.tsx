@@ -20,53 +20,67 @@ interface InviteEmailProps {
   inviterName?: string
   /** Ime obiteljskog prostora u koji se poziva. */
   familyName?: string
+  /** 'child' za dječju pozivnicu (Matejin predložak br. 4), inače odrasla (br. 5). */
+  variant?: 'child' | 'adult'
 }
 
+/* Kopija: Matejini predlošci br. 4 (dijete) i br. 5 (odrasla osoba),
+   konačni tekstovi 14.12.2026. */
 export const InviteEmail = ({
   siteName,
   siteUrl,
   confirmationUrl,
   inviterName,
   familyName,
+  variant,
 }: InviteEmailProps) => {
   const inviter = (inviterName ?? '').trim()
   const family = (familyName ?? '').trim()
+  const isChild = variant === 'child'
   const privacyUrl = `${siteUrl.replace(/\/+$/, '')}/privatnost`
+  const inviterLabel = inviter || (isChild ? 'Roditelj ili skrbnik' : 'Osoba koja te poziva')
+  const spaceLabel = family ? (
+    <>
+      obiteljski prostor <strong>{family}</strong> u {siteName}
+    </>
+  ) : (
+    <>obiteljski prostor u {siteName}</>
+  )
   return (
     <Html lang="hr" dir="ltr">
       <Head />
       <Preview>
-        {inviter ? `${inviter} te poziva u ${siteName}` : `Pozvan/a si u ${siteName}`}
+        {isChild
+          ? `Stigla ti je pozivnica za ${siteName}`
+          : inviter
+            ? `${inviter} šalje ti poziv u ${siteName}`
+            : `Stigla ti je pozivnica za ${siteName}`}
       </Preview>
       <Body style={main}>
         <Container style={container}>
-          <Heading style={h1}>{inviter ? `${inviter} te poziva` : 'Pozvan/a si'}</Heading>
-          {inviter ? (
-            <Text style={text}>
-              Bok! {inviter} te poziva da se pridružiš
-              {family ? (
-                <>
-                  {' '}obiteljskom prostoru <strong>{family}</strong> u aplikaciji{' '}
-                </>
-              ) : (
-                <> obiteljskom prostoru u aplikaciji </>
-              )}
-              <Link href={siteUrl} style={link}>
-                <strong>{siteName}</strong>
-              </Link>
-              . Klikni na gumb ispod da prihvatiš poziv i postaviš svoj račun.
-            </Text>
+          <Heading style={h1}>
+            {isChild ? 'Stigla ti je pozivnica' : `${inviterLabel} te poziva`}
+          </Heading>
+          <Text style={text}>Bok!</Text>
+          {isChild ? (
+            <>
+              <Text style={text}>
+                {inviterLabel} šalje ti poziv u {spaceLabel}.
+              </Text>
+              <Text style={text}>
+                Kad otvoriš pozivnicu, vidjet ćeš kako otvoriti svoj račun, što
+                ćeš moći vidjeti u {siteName} i tko može vidjeti tvoje unose.
+              </Text>
+            </>
           ) : (
             <Text style={text}>
-              Pozvani ste pridružiti se prostoru{' '}
-              <Link href={siteUrl} style={link}>
-                <strong>{siteName}</strong>
-              </Link>
-              . Klikni na gumb ispod da prihvatiš poziv i postaviš svoj račun.
+              {inviterLabel} poziva te u {spaceLabel}. Kad prihvatiš poziv,
+              možete na jednom mjestu pratiti obveze koje su vam dostupne u
+              prostoru.
             </Text>
           )}
           <Button style={button} href={confirmationUrl}>
-            Prihvati poziv
+            {isChild ? 'Otvori pozivnicu' : 'Prihvati pozivnicu'}
           </Button>
           <Text style={text}>
             Ako gumb ne radi, otvori ovaj link:
@@ -75,22 +89,39 @@ export const InviteEmail = ({
               {confirmationUrl}
             </Link>
           </Text>
+          {isChild ? (
+            <Text style={footer}>
+              Pozivnica vrijedi 14 dana. Tvoju e-mail adresu dobili smo od osobe
+              koja ti šalje poziv. Ako poziv ne očekuješ, možeš ga zanemariti.
+              Ako nešto nije jasno, možeš pitati roditelja ili skrbnika ili nam
+              pisati na{' '}
+              <Link href="mailto:tejla@tejla.app" style={link}>
+                tejla@tejla.app
+              </Link>
+              .
+            </Text>
+          ) : (
+            <Text style={footer}>
+              Pozivnica vrijedi 14 dana. Ovu e-mail adresu dobili smo od osobe
+              koja te poziva. Ako poziv ne očekuješ, možeš ga zanemariti. Ako je
+              stigao greškom ili zapneš pri prihvaćanju, piši nam na{' '}
+              <Link href="mailto:tejla@tejla.app" style={link}>
+                tejla@tejla.app
+              </Link>
+              .
+            </Text>
+          )}
           <Text style={footer}>
-            Tvoju e-adresu s Tejlom je podijelio/la{' '}
-            {inviter || 'osoba koja te poziva'}, isključivo radi slanja ove pozivnice. Kako
-            Tejla postupa s podacima piše u{' '}
+            {isChild ? 'O tome kako koristimo podatke možeš pročitati u ' : 'Više o tome kako koristimo podatke pročitaj u '}
             <Link href={privacyUrl} style={link}>
               Pravilima privatnosti
             </Link>
             .
           </Text>
           <Text style={footer}>
-            Poziv vrijedi 14 dana. Ako nisi očekivao/la ovaj poziv, slobodno zanemari ovu
-            poruku, a neželjeni poziv možeš prijaviti na{' '}
-            <Link href="mailto:tejla@tejla.app" style={link}>
-              tejla@tejla.app
-            </Link>
-            .
+            Lijep pozdrav,
+            <br />
+            {siteName}
           </Text>
         </Container>
       </Body>

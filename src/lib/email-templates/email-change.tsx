@@ -24,6 +24,9 @@ interface EmailChangeEmailProps {
   confirmationUrl: string
 }
 
+/* Kopija: Matejin predložak br. 20 (konačni tekstovi, 14.12.2026.).
+   Stara i nova adresa ostaju u tekstu: secure email change fanout šalje mail
+   na OBJE adrese, pa primatelj mora vidjeti o kojoj se promjeni radi. */
 export const EmailChangeEmail = ({
   siteName,
   oldEmail,
@@ -32,12 +35,13 @@ export const EmailChangeEmail = ({
 }: EmailChangeEmailProps) => (
   <Html lang="hr" dir="ltr">
     <Head />
-    <Preview>Potvrdi promjenu e-mail adrese za {siteName}</Preview>
+    <Preview>Potvrdi novu e-mail adresu za {siteName}</Preview>
     <Body style={main}>
       <Container style={container}>
-        <Heading style={h1}>Potvrdi promjenu e-mail adrese</Heading>
+        <Heading style={h1}>Potvrdi novu e-mail adresu</Heading>
+        <Text style={text}>Bok!</Text>
         <Text style={text}>
-          Zatražio/la si promjenu e-mail adrese za {siteName} s{' '}
+          Za tvoj račun u Tejli zatražena je promjena e-mail adrese s{' '}
           <Link href={`mailto:${oldEmail}`} style={link}>
             {oldEmail}
           </Link>{' '}
@@ -45,16 +49,22 @@ export const EmailChangeEmail = ({
           <Link href={`mailto:${newEmail}`} style={link}>
             {newEmail}
           </Link>
-          .
-        </Text>
-        <Text style={text}>
-          Klikni na gumb ispod za potvrdu promjene:
+          . Potvrdi novu adresu kako bi se promjena dovršila.
         </Text>
         <Button style={button} href={confirmationUrl}>
-          Potvrdi promjenu
+          Potvrdi novu e-mail adresu
         </Button>
+        <Text style={text}>
+          Ako zahtjev ne prepoznaješ ili trebaš pomoć, javi nam se na{' '}
+          <Link href="mailto:tejla@tejla.app" style={link}>
+            tejla@tejla.app
+          </Link>
+          .
+        </Text>
         <Text style={footer}>
-          Ako nisi zatražio/la ovu promjenu, odmah osiguraj svoj račun.
+          Lijep pozdrav,
+          <br />
+          {siteName}
         </Text>
       </Container>
     </Body>
