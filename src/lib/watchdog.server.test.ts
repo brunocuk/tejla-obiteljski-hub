@@ -74,6 +74,15 @@ vi.mock("./inactive-accounts.server", () => ({
   },
 }));
 
+const invitationNoticesMock = vi.hoisted(() => ({ calls: 0, result: { notified: 0 } }));
+
+vi.mock("./invitation-expiry.server", () => ({
+  processExpiredInvitationNotices: async () => {
+    invitationNoticesMock.calls += 1;
+    return invitationNoticesMock.result;
+  },
+}));
+
 const { runWatchdog } = await import("./watchdog.server");
 
 function fresh(): string {
@@ -90,6 +99,7 @@ beforeEach(() => {
   mocks.retentionDeletes = [];
   mocks.alerts = [];
   inactiveMock.calls = 0;
+  invitationNoticesMock.calls = 0;
 });
 
 afterEach(() => {
@@ -145,8 +155,11 @@ describe("runWatchdog", () => {
     expect(mocks.alerts[0]!.subject).toContain("dnevni pregled");
     expect(mocks.alerts[0]!.lines.join("\n")).toContain("transcribe: 2");
     expect(mocks.alerts[0]!.lines.join("\n")).toContain("Neaktivni racuni");
+    expect(mocks.alerts[0]!.lines.join("\n")).toContain("isteklim pozivnicama");
     expect(inactiveMock.calls).toBe(1);
     expect(result.inactiveAccounts).toEqual(inactiveMock.result);
+    expect(invitationNoticesMock.calls).toBe(1);
+    expect(result.invitationNotices).toEqual(invitationNoticesMock.result);
   });
 
   it("skips the inactive-accounts pass on hourly (non-digest) runs", async () => {
@@ -157,6 +170,8 @@ describe("runWatchdog", () => {
     const result = await runWatchdog();
     expect(inactiveMock.calls).toBe(0);
     expect(result.inactiveAccounts).toBeUndefined();
+    expect(invitationNoticesMock.calls).toBe(0);
+    expect(result.invitationNotices).toBeUndefined();
   });
 
   it("cleans delivery logs and stale invitations with a 90 day edge", async () => {

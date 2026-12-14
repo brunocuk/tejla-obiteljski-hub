@@ -3,6 +3,10 @@ import {
   processInactiveAccounts,
   type InactiveAccountsResult,
 } from "./inactive-accounts.server";
+import {
+  processExpiredInvitationNotices,
+  type InvitationNoticesResult,
+} from "./invitation-expiry.server";
 import { sendAdminAlert } from "./observability.server";
 
 /**
@@ -40,6 +44,7 @@ export type WatchdogResult = {
   errors24h: Record<string, number>;
   alerted: boolean;
   inactiveAccounts?: InactiveAccountsResult | undefined;
+  invitationNotices?: InvitationNoticesResult | undefined;
 };
 
 export async function runWatchdog(options: { digest?: boolean } = {}): Promise<WatchdogResult> {
@@ -117,11 +122,14 @@ export async function runWatchdog(options: { digest?: boolean } = {}): Promise<W
     ]);
   }
 
-  /* Neaktivni racuni se obradjuju jednom dnevno, uz digest krug (vanjski
-     Vercel cron s landinga); satni krugovi ih preskacu. */
+  /* Neaktivni racuni i obavijesti o isteklim pozivnicama obradjuju se
+     jednom dnevno, uz digest krug (vanjski Vercel cron s landinga); satni
+     krugovi ih preskacu. */
   let inactiveAccounts: InactiveAccountsResult | undefined;
+  let invitationNotices: InvitationNoticesResult | undefined;
   if (options.digest) {
     inactiveAccounts = await processInactiveAccounts();
+    invitationNotices = await processExpiredInvitationNotices();
 
     const inactiveLines =
       inactiveAccounts.candidates > 0 ||
@@ -144,9 +152,11 @@ export async function runWatchdog(options: { digest?: boolean } = {}): Promise<W
       "",
       "Neaktivni racuni (12 mj pravilo):",
       ...inactiveLines,
+      "",
+      `Obavijesti o isteklim pozivnicama: ${invitationNotices.notified}`,
     ]);
     alerted = alerted || digestSent;
   }
 
-  return { ok: stale.length === 0, stale, errors24h, alerted, inactiveAccounts };
+  return { ok: stale.length === 0, stale, errors24h, alerted, inactiveAccounts, invitationNotices };
 }
