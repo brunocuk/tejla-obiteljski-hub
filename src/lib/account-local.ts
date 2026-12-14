@@ -1,5 +1,5 @@
 /** Local (browser) traces Tejla leaves behind, cleared when an account is deleted. */
-const EXACT_KEYS = ["family-hub-events", "family-hub-recent", "tejla-pwa-installed"];
+const EXACT_KEYS = ["family-hub-events", "family-hub-recent", "tejla-pwa-installed", "tejla_ref"];
 const PREFIXES = ["tejla-onboarding-", "sb-"];
 
 export function clearTejlaLocalData() {
