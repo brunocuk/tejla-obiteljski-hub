@@ -1,5 +1,7 @@
 /** Small helper around the Android/Chrome install prompt and iOS detection. */
 
+import { allowsStorage } from "./storage-consent";
+
 export type Platform = "ios" | "android" | "desktop";
 
 /**
@@ -77,6 +79,9 @@ const INSTALLED_KEY = "tejla-pwa-installed";
 
 /** Remembers a successful install so the current browser tab stops offering it. */
 export function rememberInstalled() {
+  // Neobvezan zapis (svrha "postavke"): bez privole se oslanjamo samo na
+  // zivu display-mode detekciju.
+  if (!allowsStorage("postavke")) return;
   try {
     window.localStorage.setItem(INSTALLED_KEY, "1");
   } catch {
@@ -85,6 +90,7 @@ export function rememberInstalled() {
 }
 
 function remembersInstalled() {
+  if (!allowsStorage("postavke")) return false;
   try {
     return window.localStorage.getItem(INSTALLED_KEY) === "1";
   } catch {

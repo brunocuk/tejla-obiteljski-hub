@@ -78,6 +78,7 @@ import {
 } from "@/lib/consents";
 import { ConsentSettingsCard } from "@/components/ConsentSettingsCard";
 import { HealthConsentSection } from "@/components/HealthConsentSection";
+import { StorageSettingsCard } from "@/components/StorageConsent";
 import { revokeChildAccountConsent } from "@/lib/consents.functions";
 
 export const Route = createFileRoute("/_authenticated/obitelj")({
@@ -521,6 +522,10 @@ function ClanoviPage() {
       <ReferralCard isAdult={isAdult} />
 
       <TejlaMessagesToggle />
+
+      <div className="mt-4">
+        <StorageSettingsCard />
+      </div>
 
       <button
 

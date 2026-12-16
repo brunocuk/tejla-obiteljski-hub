@@ -9,6 +9,7 @@ import {
   type WeekdayCode,
 } from "./recurrence";
 import { mapExceptionText, sanitizeExcludeCodes } from "./recurrence-exclude";
+import { allowsStorage } from "./storage-consent";
 import { normalizeClockTime } from "./time-normalize";
 
 
@@ -125,6 +126,9 @@ const getSnapshot = () => state;
 
 function readSavedEvents(): ConfirmedItem[] {
   if (typeof window === "undefined") return [];
+  // Bez privole za svrhu "unosi" lokalni nacrti se niti citaju niti pisu;
+  // sesija radi dalje u memoriji (Matejin mail o pohrani, 16.12.2026.).
+  if (!allowsStorage("unosi")) return [];
   try {
     const saved = window.localStorage.getItem(EVENTS_STORAGE_KEY);
     if (!saved) return [];
@@ -142,6 +146,9 @@ function readSavedEvents(): ConfirmedItem[] {
 
 function hydrateConfirmed() {
   if (typeof window === "undefined") return;
+  // Bez privole nema pohranjenog stanja; postojece in-memory stanje sesije
+  // se NE smije pregaziti praznim citanjem.
+  if (!allowsStorage("unosi")) return;
   const confirmed = readSavedEvents();
   if (JSON.stringify(confirmed) !== JSON.stringify(state.confirmed)) {
     state = { ...state, confirmed };
@@ -151,6 +158,7 @@ function hydrateConfirmed() {
 
 function saveConfirmed(items: ConfirmedItem[]) {
   if (typeof window === "undefined") return;
+  if (!allowsStorage("unosi")) return;
   try {
     window.localStorage.setItem(EVENTS_STORAGE_KEY, JSON.stringify(items));
   } catch {

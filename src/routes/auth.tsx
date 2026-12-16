@@ -435,6 +435,10 @@ function AuthPage() {
         ·{" "}
         <a href="/uvjeti" className="underline underline-offset-2">
           Uvjeti korištenja
+        </a>{" "}
+        ·{" "}
+        <a href="/pohrana" className="underline underline-offset-2">
+          Postavke pohrane
         </a>
       </p>
     </div>

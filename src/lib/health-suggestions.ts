@@ -76,6 +76,24 @@ export function applyHealthSuggestionGuard(
   };
 }
 
+/**
+ * Obavezni odabir prije AI obrade (Matejin zahtjev 16.12.2026.): korisnik za
+ * svaki unos eksplicitno bira sadrzi li zdravstvene podatke, bez unaprijed
+ * odabrane opcije. Vrijedi za SVE AI kanale (tekst, glas, kamera, galerija,
+ * PDF); rucni unos nema AI obrade pa odabir ne treba.
+ */
+export type HealthEntryChoice = "yes" | "no" | null;
+
+/** Poruka koja blokira slanje, ili null kad je unos spreman za AI obradu. */
+export function healthEntryBlocker(
+  choice: HealthEntryChoice,
+  healthFor: string | null,
+): string | null {
+  if (choice === null) return "Prije slanja odaberi sadrži li unos zdravstvene podatke.";
+  if (choice === "yes" && !healthFor) return "Odaberi čiji je zdravstveni sadržaj prije slanja.";
+  return null;
+}
+
 /** Poruke za korisnika; prazan niz kad nema sto reci. */
 export function healthGuardNotices(result: HealthGuardResult): string[] {
   const notices: string[] = [];

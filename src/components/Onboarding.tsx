@@ -14,23 +14,29 @@ import {
 } from "@/lib/pwa-install";
 import { useMyUserId } from "@/lib/family-workspace";
 import { useSetTejlaMessages, useTejlaMessagesEnabled } from "@/lib/notification-prefs";
+import { allowsStorage } from "@/lib/storage-consent";
 
 const storageKey = (uid: string) => `tejla-onboarding-${uid}`;
 /** Separate from the preference: records that the question was asked at all. */
 const messagesAskedKey = (uid: string) => `tejla-onboarding-messages-${uid}`;
 
+// Onboarding flagovi su neobvezna pohrana (svrha "postavke"): bez privole se
+// ne pisu ni ne citaju, pa se vodic bez nje pokazuje ponovno u novoj sesiji.
 export function onboardingState(uid: string): "done" | "skipped" | null {
   if (typeof window === "undefined") return null;
+  if (!allowsStorage("postavke")) return null;
   const v = window.localStorage.getItem(storageKey(uid));
   return v === "done" || v === "skipped" ? v : null;
 }
 
 export function tejlaMessagesAnswered(uid: string): boolean {
   if (typeof window === "undefined") return false;
+  if (!allowsStorage("postavke")) return false;
   return window.localStorage.getItem(messagesAskedKey(uid)) === "answered";
 }
 
 export function markTejlaMessagesAnswered(uid: string) {
+  if (!allowsStorage("postavke")) return;
   try {
     window.localStorage.setItem(messagesAskedKey(uid), "answered");
   } catch {
@@ -39,6 +45,7 @@ export function markTejlaMessagesAnswered(uid: string) {
 }
 
 function setOnboardingState(uid: string, value: "done" | "skipped") {
+  if (!allowsStorage("postavke")) return;
   try {
     window.localStorage.setItem(storageKey(uid), value);
   } catch {

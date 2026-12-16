@@ -72,6 +72,16 @@ function renderGate() {
 
 beforeEach(() => {
   window.localStorage.clear();
+  // Onboarding flagovi su iza privole za pohranu (svrha "postavke"):
+  // testovi gatea pretpostavljaju danu privolu.
+  window.localStorage.setItem(
+    "tejla-storage-consent",
+    JSON.stringify({
+      version: "POHRANA 1.0",
+      at: new Date().toISOString(),
+      purposes: { postavke: true, unosi: true, preporuke: true },
+    }),
+  );
   mocks.installApplies = true;
   mocks.push = "default";
   mocks.clientKind = "web";

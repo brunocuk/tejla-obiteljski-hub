@@ -27,7 +27,13 @@ import {
 } from "@/lib/family-workspace";
 import { formatReviewDate, useBillingReview } from "@/lib/billing-review";
 import { useMemberConsents } from "@/lib/consents";
-import { applyHealthSuggestionGuard, healthGuardNotices } from "@/lib/health-suggestions";
+import {
+  applyHealthSuggestionGuard,
+  healthEntryBlocker,
+  healthGuardNotices,
+  type HealthEntryChoice,
+} from "@/lib/health-suggestions";
+import { allowsStorage } from "@/lib/storage-consent";
 
 export const Route = createFileRoute("/_authenticated/inbox")({
   head: () => ({
@@ -54,6 +60,9 @@ type RecentEntry = { id: string; label: string; at: string; count: number };
 
 function readRecent(): RecentEntry[] {
   if (typeof window === "undefined") return [];
+  // Nedavni unosi su neobvezna pohrana (svrha "unosi"): bez privole se niti
+  // citaju niti pisu, lista zivi samo u memoriji sesije.
+  if (!allowsStorage("unosi")) return [];
   try {
     const raw = window.localStorage.getItem(RECENT_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
@@ -65,6 +74,7 @@ function readRecent(): RecentEntry[] {
 
 function writeRecent(entries: RecentEntry[]) {
   if (typeof window === "undefined") return;
+  if (!allowsStorage("unosi")) return;
   try {
     window.localStorage.setItem(RECENT_KEY, JSON.stringify(entries.slice(0, 8)));
   } catch {
@@ -119,15 +129,17 @@ function InboxPage() {
   const { data: memberConsents = {} } = useMemberConsents(familyId);
   const speaker = (familyMembers ?? []).find((m) => m.linked_user_id === userId)?.name ?? "";
   const memberNames = assignableMembers(familyMembers ?? []).map((m) => m.name);
-  // Zdravstveni tok (mail "PRIVOLE" 16.11.): prije slanja uputnice/slike/glasa
-  // korisnik oznaci cija je; bez aktivne privole zdravstveno-ai sadrzaj ne ide
-  // na obradu (server to dodatno provjerava).
-  const [healthMode, setHealthMode] = useState(false);
+  // Zdravstveni tok (mail "PRIVOLE" 16.11. + Matejin zahtjev 16.12.): prije
+  // SVAKOG AI unosa (tekst, glas, kamera, galerija, PDF) korisnik obavezno
+  // bira sadrzi li unos zdravstvene podatke, bez unaprijed odabrane opcije.
+  // Uz "Da" bira i ciji je sadrzaj; bez aktivne privole zdravstveno-ai
+  // sadrzaj ne ide na obradu (server to dodatno provjerava).
+  const [healthChoice, setHealthChoice] = useState<HealthEntryChoice>(null);
   const [healthFor, setHealthFor] = useState<string | null>(null);
   const [healthNotices, setHealthNotices] = useState<string[]>([]);
   const healthCandidates = assignableMembers(familyMembers ?? []);
-  const healthMemberId = healthMode && healthFor ? healthFor : null;
-  const healthReady = !healthMode || Boolean(healthMemberId);
+  const healthMemberId = healthChoice === "yes" && healthFor ? healthFor : null;
+  const healthReady = healthEntryBlocker(healthChoice, healthFor) === null;
 
   useEffect(() => setRecent(readRecent()), []);
 
@@ -147,8 +159,9 @@ function InboxPage() {
       | { text: string },
     label: string,
   ) => {
-    if (healthMode && !healthFor) {
-      setError("Odaberi čiji je zdravstveni dokument prije slanja.");
+    const healthBlocker = healthEntryBlocker(healthChoice, healthFor);
+    if (healthBlocker) {
+      setError(healthBlocker);
       return;
     }
     setLoading(true);
@@ -233,7 +246,7 @@ function InboxPage() {
     setText("");
     setError(null);
     setMode("idle");
-    setHealthMode(false);
+    setHealthChoice(null);
     setHealthFor(null);
     setHealthNotices([]);
   };
@@ -242,9 +255,13 @@ function InboxPage() {
     setSheetOpen(false);
     setError(null);
     setInfo(null);
-    if (healthMode && !healthFor && key !== "manual") {
-      setError("Odaberi čiji je zdravstveni dokument prije slanja.");
-      return;
+    // Nijedan AI kanal ne krece bez odgovora na zdravstveno pitanje.
+    if (key !== "manual") {
+      const blocker = healthEntryBlocker(healthChoice, healthFor);
+      if (blocker) {
+        setError(blocker);
+        return;
+      }
     }
     if (key === "camera") cameraRef.current?.click();
     else if (key === "gallery") galleryRef.current?.click();
@@ -340,23 +357,40 @@ function InboxPage() {
 
       {(mode === "idle" || mode === "text" || mode === "voice") && !loading ? (
         <section className="card-soft mt-4 p-4">
-          <label className="flex items-center justify-between gap-3 text-sm font-semibold">
-            <span className="flex items-center gap-2">
-              <HeartPulse className="size-4 text-accent-foreground" strokeWidth={2.2} />
-              Uputnica ili drugi zdravstveni sadržaj
-            </span>
-            <input
-              type="checkbox"
-              checked={healthMode}
-              onChange={(e) => {
-                setHealthMode(e.target.checked);
-                setHealthFor(null);
-                setError(null);
-              }}
-              className="size-5 shrink-0 accent-[var(--color-primary)]"
-            />
-          </label>
-          {healthMode ? (
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            <HeartPulse className="size-4 text-accent-foreground" strokeWidth={2.2} />
+            Sadrži li unos zdravstvene podatke?
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            Npr. uputnica, nalaz ili termin pregleda. Odaberi prije slanja; ništa nije
+            odabrano unaprijed.
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Sadrži li unos zdravstvene podatke?">
+            {([
+              { value: "yes", label: "Da, zdravstveni je" },
+              { value: "no", label: "Ne, nije" },
+            ] as const).map(({ value, label }) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={healthChoice === value}
+                onClick={() => {
+                  setHealthChoice(value);
+                  if (value !== "yes") setHealthFor(null);
+                  setError(null);
+                }}
+                className={`rounded-2xl px-3 py-2.5 text-sm font-semibold ${
+                  healthChoice === value
+                    ? "bg-primary text-primary-foreground"
+                    : "border border-border bg-background text-foreground"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {healthChoice === "yes" ? (
             <div className="mt-3 space-y-2">
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                 Čiji je sadržaj?
@@ -461,7 +495,7 @@ function InboxPage() {
           </label>
           <button
             type="button"
-            disabled={!text.trim()}
+            disabled={!text.trim() || !healthReady}
             onClick={() => runAnalysis({ text: text.trim() }, "Zalijepljeni tekst")}
             className="w-full rounded-3xl px-6 py-4 text-base font-bold text-primary-foreground disabled:opacity-40"
             style={{ backgroundImage: "var(--gradient-primary)", boxShadow: "var(--shadow-float)" }}
@@ -479,11 +513,21 @@ function InboxPage() {
       ) : null}
 
       {mode === "voice" && !loading ? (
-        <VoiceCapture
-          onTranscript={(transcript) => runAnalysis({ text: transcript }, "Glasovni unos")}
-          onCancel={reset}
-          healthMemberId={healthMemberId}
-        />
+        healthReady ? (
+          <VoiceCapture
+            onTranscript={(transcript) => runAnalysis({ text: transcript }, "Glasovni unos")}
+            onCancel={reset}
+            healthMemberId={healthMemberId}
+          />
+        ) : (
+          // Snimanje ne smije ni poceti dok zdravstveno pitanje nema odgovor:
+          // glas se transkribira odmah po zaustavljanju, prije ostalih provjera.
+          <section className="card-soft mt-5 p-5 text-center">
+            <p className="text-sm text-muted-foreground">
+              {healthEntryBlocker(healthChoice, healthFor)}
+            </p>
+          </section>
+        )
       ) : null}
 
       {mode === "manual" ? <ManualEventForm onClose={reset} /> : null}

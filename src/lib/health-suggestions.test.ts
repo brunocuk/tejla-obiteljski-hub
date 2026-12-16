@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { applyHealthSuggestionGuard, healthGuardNotices } from "./health-suggestions";
+import {
+  applyHealthSuggestionGuard,
+  healthEntryBlocker,
+  healthGuardNotices,
+} from "./health-suggestions";
 import { normalizeItem } from "./hub-store";
 
 const MEMBERS = [
@@ -102,5 +106,28 @@ describe("applyHealthSuggestionGuard", () => {
     expect(result.items[0]!.person).toBe("Lucija");
     expect(result.items[0]!.assignee_ids).toEqual(["m-lucija"]);
     expect(result.blockedNames).toEqual([]);
+  });
+});
+
+describe("healthEntryBlocker (obavezni odabir prije AI obrade)", () => {
+  it("bez odabira blokira svaki AI unos", () => {
+    expect(healthEntryBlocker(null, null)).toBe(
+      "Prije slanja odaberi sadrži li unos zdravstvene podatke.",
+    );
+    // Osoba odabrana ranije ne smije preskociti samo pitanje.
+    expect(healthEntryBlocker(null, "m-lara")).toBe(
+      "Prije slanja odaberi sadrži li unos zdravstvene podatke.",
+    );
+  });
+
+  it("odabir 'da' bez osobe i dalje blokira", () => {
+    expect(healthEntryBlocker("yes", null)).toBe(
+      "Odaberi čiji je zdravstveni sadržaj prije slanja.",
+    );
+  });
+
+  it("'da' s osobom i 'ne' propustaju unos", () => {
+    expect(healthEntryBlocker("yes", "m-lara")).toBeNull();
+    expect(healthEntryBlocker("no", null)).toBeNull();
   });
 });

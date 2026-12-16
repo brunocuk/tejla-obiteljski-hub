@@ -1,9 +1,13 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { StorageConsentDialog } from "@/components/StorageConsent";
 import { storeReferralCode } from "@/lib/referral-client";
+import { hasStorageChoice } from "@/lib/storage-consent";
 
 /**
- * Ulaz kroz link preporuke: zapamti kod i odvedi na prijavu/registraciju.
+ * Ulaz kroz link preporuke: kod i vrijeme klika pamte se SAMO uz privolu za
+ * svrhu "preporuke" (prozor se bez vazeceg odabira prikazuje odmah, prije
+ * ikakvog neobveznog spremanja), zatim se ide na prijavu/registraciju.
  * Kod se veze uz racun tek kad registracija stvarno prodje.
  */
 export const Route = createFileRoute("/preporuka/$code")({
@@ -20,15 +24,29 @@ export const Route = createFileRoute("/preporuka/$code")({
 function ReferralEntryPage() {
   const { code } = Route.useParams();
   const navigate = useNavigate();
+  const [needsChoice, setNeedsChoice] = useState(false);
 
   useEffect(() => {
-    storeReferralCode(code);
-    void navigate({ to: "/auth", replace: true });
+    if (hasStorageChoice()) {
+      // storeReferralCode sam postuje odabir: bez svrhe "preporuke" ne sprema.
+      storeReferralCode(code);
+      void navigate({ to: "/auth", replace: true });
+      return;
+    }
+    setNeedsChoice(true);
   }, [code, navigate]);
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-5 py-10">
       <p className="text-sm text-muted-foreground">Samo trenutak...</p>
+      {needsChoice ? (
+        <StorageConsentDialog
+          onDone={() => {
+            storeReferralCode(code);
+            void navigate({ to: "/auth", replace: true });
+          }}
+        />
+      ) : null}
     </main>
   );
 }

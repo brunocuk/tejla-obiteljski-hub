@@ -1,5 +1,14 @@
 /** Local (browser) traces Tejla leaves behind, cleared when an account is deleted. */
-const EXACT_KEYS = ["family-hub-events", "family-hub-recent", "tejla-pwa-installed", "tejla_ref"];
+const EXACT_KEYS = [
+  "family-hub-events",
+  "family-hub-recent",
+  "tejla-pwa-installed",
+  "tejla_ref",
+  "tejla_ref_at",
+  // Odabir privole za pohranu vrijedi do promjene, ODJAVE ili brisanja racuna
+  // (Matejin mail 16.12.2026.), pa se brise zajedno s ostalim tragovima.
+  "tejla-storage-consent",
+];
 const PREFIXES = ["tejla-onboarding-", "sb-"];
 
 export function clearTejlaLocalData() {

@@ -4,6 +4,7 @@ import { FamilyGate } from "@/components/FamilyGate";
 import { LegalGate } from "@/components/LegalGate";
 import { BillingGate } from "@/components/BillingGate";
 import { OnboardingGate } from "@/components/Onboarding";
+import { StorageConsentGate } from "@/components/StorageConsent";
 import { finishPendingAccountDeletion } from "@/lib/account.functions";
 import { clearTejlaLocalData } from "@/lib/account-local";
 
@@ -30,13 +31,17 @@ export const Route = createFileRoute("/_authenticated")({
   },
   component: () => (
     <LegalGate>
-      <FamilyGate>
-        <BillingGate>
-          <OnboardingGate>
-            <Outlet />
-          </OnboardingGate>
-        </BillingGate>
-      </FamilyGate>
+      {/* Prije prvog neobveznog spremanja: prozor privole za pohranu.
+          Guardovi do odabira ionako ne diraju neobveznu pohranu. */}
+      <StorageConsentGate>
+        <FamilyGate>
+          <BillingGate>
+            <OnboardingGate>
+              <Outlet />
+            </OnboardingGate>
+          </BillingGate>
+        </FamilyGate>
+      </StorageConsentGate>
     </LegalGate>
   ),
 });

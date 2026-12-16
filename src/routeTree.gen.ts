@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as PohranaRouteImport } from './routes/pohrana'
 import { Route as PrivatnostRouteImport } from './routes/privatnost'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as UvjetiRouteImport } from './routes/uvjeti'
@@ -44,6 +45,11 @@ const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PohranaRoute = PohranaRouteImport.update({
+  id: '/pohrana',
+  path: '/pohrana',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PrivatnostRoute = PrivatnostRouteImport.update({
@@ -178,6 +184,7 @@ const LovableEmailAuthWebhookRoute = LovableEmailAuthWebhookRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/auth': typeof AuthRoute
+  '/pohrana': typeof PohranaRoute
   '/privatnost': typeof PrivatnostRoute
   '/reset-password': typeof ResetPasswordRoute
   '/uvjeti': typeof UvjetiRoute
@@ -205,6 +212,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
+  '/pohrana': typeof PohranaRoute
   '/privatnost': typeof PrivatnostRoute
   '/reset-password': typeof ResetPasswordRoute
   '/uvjeti': typeof UvjetiRoute
@@ -235,6 +243,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/pohrana': typeof PohranaRoute
   '/privatnost': typeof PrivatnostRoute
   '/reset-password': typeof ResetPasswordRoute
   '/uvjeti': typeof UvjetiRoute
@@ -266,6 +275,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/pohrana'
     | '/privatnost'
     | '/reset-password'
     | '/uvjeti'
@@ -293,6 +303,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/auth'
+    | '/pohrana'
     | '/privatnost'
     | '/reset-password'
     | '/uvjeti'
@@ -322,6 +333,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_authenticated'
     | '/auth'
+    | '/pohrana'
     | '/privatnost'
     | '/reset-password'
     | '/uvjeti'
@@ -352,6 +364,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  PohranaRoute: typeof PohranaRoute
   PrivatnostRoute: typeof PrivatnostRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   UvjetiRoute: typeof UvjetiRoute
@@ -387,6 +400,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pohrana': {
+      id: '/pohrana'
+      path: '/pohrana'
+      fullPath: '/pohrana'
+      preLoaderRoute: typeof PohranaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/privatnost': {
@@ -591,6 +611,7 @@ const AuthenticatedRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  PohranaRoute: PohranaRoute,
   PrivatnostRoute: PrivatnostRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   UvjetiRoute: UvjetiRoute,
