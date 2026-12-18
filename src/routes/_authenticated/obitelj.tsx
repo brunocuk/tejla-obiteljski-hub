@@ -527,6 +527,22 @@ function ClanoviPage() {
         <StorageSettingsCard />
       </div>
 
+      <section className="card-soft mt-4 space-y-3 p-5">
+        <div>
+          <h2 className="text-base font-bold tracking-tight">Uvodni vodič</h2>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            Koraci s prve prijave: dodavanje na početni zaslon, obavijesti i Tejline poruke.
+            Možeš ih ponovno proći kad god želiš.
+          </p>
+        </div>
+        <Link
+          to="/vodic"
+          className="block w-full rounded-3xl border border-border px-4 py-3 text-center text-sm font-bold"
+        >
+          Otvori vodič
+        </Link>
+      </section>
+
       <button
 
         type="button"
@@ -557,6 +573,10 @@ function ClanoviPage() {
         ·{" "}
         <a href="/uvjeti" className="underline underline-offset-2">
           Uvjeti korištenja
+        </a>{" "}
+        ·{" "}
+        <a href="/pretplata" className="underline underline-offset-2">
+          Uvjeti pretplate
         </a>
       </p>
 

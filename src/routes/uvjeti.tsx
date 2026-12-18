@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LegalPage } from "@/components/LegalPage";
-import { TERMS_SECTIONS, TERMS_TITLE } from "@/lib/legal";
+import { LEGAL_EFFECTIVE, TERMS_INTRO, TERMS_SECTIONS, TERMS_TITLE } from "@/lib/legal";
 
 export const Route = createFileRoute("/uvjeti")({
   head: () => ({
@@ -8,7 +8,7 @@ export const Route = createFileRoute("/uvjeti")({
       { title: "Uvjeti korištenja · Tejla" },
       {
         name: "description",
-        content: "Uvjeti korištenja za zatvoreno testiranje aplikacije Tejla.",
+        content: "Uvjeti korištenja Tejle: registracija, probno razdoblje, obitelj i raskid.",
       },
     ],
   }),
@@ -19,9 +19,14 @@ function TermsPage() {
   return (
     <LegalPage
       title={TERMS_TITLE}
+      intro={TERMS_INTRO}
+      effective={LEGAL_EFFECTIVE}
       sections={TERMS_SECTIONS}
-      otherLabel="Pravila privatnosti"
-      otherTo="/privatnost"
+      links={[
+        { label: "Pravila privatnosti", to: "/privatnost" },
+        { label: "Uvjeti pretplate", to: "/pretplata" },
+        { label: "Pohrana na uređaju", to: "/pohrana" },
+      ]}
     />
   );
 }

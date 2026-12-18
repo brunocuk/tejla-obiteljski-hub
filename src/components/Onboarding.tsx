@@ -15,14 +15,41 @@ import {
 import { useMyUserId } from "@/lib/family-workspace";
 import { useSetTejlaMessages, useTejlaMessagesEnabled } from "@/lib/notification-prefs";
 import { allowsStorage } from "@/lib/storage-consent";
+import { supabase } from "@/integrations/supabase/client";
 
 const storageKey = (uid: string) => `tejla-onboarding-${uid}`;
 /** Separate from the preference: records that the question was asked at all. */
 const messagesAskedKey = (uid: string) => `tejla-onboarding-messages-${uid}`;
 
-// Onboarding flagovi su neobvezna pohrana (svrha "postavke"): bez privole se
-// ne pisu ni ne citaju, pa se vodic bez nje pokazuje ponovno u novoj sesiji.
-export function onboardingState(uid: string): "done" | "skipped" | null {
+type OnboardingOutcome = "done" | "skipped";
+
+// Zavrsetak vodica zivi uz RACUN (onboarding_progress), da se vodic prikaze
+// samo pri prvoj aktivaciji i korisnicima koji odaberu "Samo nuzno" (Matejin
+// mail 18.12.2026.). localStorage je samo brzi put: neobvezna pohrana (svrha
+// "postavke"), bez privole se ne pise ni ne cita.
+async function serverOnboardingState(uid: string): Promise<OnboardingOutcome | null> {
+  // Fail-open na gresku: gore ce odluciti lokalni flag ili heuristika, a u
+  // najgorem slucaju korisnik jos jednom vidi vodic.
+  const { data, error } = await supabase
+    .from("onboarding_progress")
+    .select("status")
+    .eq("user_id", uid)
+    .maybeSingle();
+  if (error) return null;
+  return data?.status === "done" || data?.status === "skipped" ? data.status : null;
+}
+
+async function saveServerOnboardingState(uid: string, value: OnboardingOutcome) {
+  try {
+    await supabase
+      .from("onboarding_progress")
+      .upsert({ user_id: uid, status: value, updated_at: new Date().toISOString() });
+  } catch {
+    /* best-effort: lokalni flag (uz privolu) i dalje pokriva ovu sesiju */
+  }
+}
+
+export function onboardingState(uid: string): OnboardingOutcome | null {
   if (typeof window === "undefined") return null;
   if (!allowsStorage("postavke")) return null;
   const v = window.localStorage.getItem(storageKey(uid));
@@ -44,13 +71,19 @@ export function markTejlaMessagesAnswered(uid: string) {
   }
 }
 
-function setOnboardingState(uid: string, value: "done" | "skipped") {
+function setOnboardingState(uid: string, value: OnboardingOutcome) {
   if (!allowsStorage("postavke")) return;
   try {
     window.localStorage.setItem(storageKey(uid), value);
   } catch {
     /* private mode — the gate simply shows again next time */
   }
+}
+
+/** Jedinstveno mjesto zavrsetka vodica: racun (autoritativno) + uredjaj (cache). */
+function recordOnboardingOutcome(uid: string, value: OnboardingOutcome) {
+  setOnboardingState(uid, value);
+  void saveServerOnboardingState(uid, value);
 }
 
 
@@ -329,7 +362,7 @@ export function SetupSteps() {
   );
 }
 
-function OnboardingScreen({
+export function OnboardingScreen({
   uid,
   onDone,
   onSkip,
@@ -414,24 +447,38 @@ function OnboardingScreen({
 /** Shows the setup steps once per account, right after the first sign-in. */
 export function OnboardingGate({ children }: { children: ReactNode }) {
   const { data: uid } = useMyUserId();
-  const [decided, setDecided] = useState<"done" | "skipped" | null | undefined>(undefined);
+  const [decided, setDecided] = useState<OnboardingOutcome | null | undefined>(undefined);
 
   useEffect(() => {
     if (!uid) return;
     const stored = onboardingState(uid);
     if (stored) {
       setDecided(stored);
+      // Backfill u bazu, da ni drugi uredjaj (ili "Samo nuzno") ne ponavlja vodic.
+      void saveServerOnboardingState(uid, stored);
       return;
     }
-    // Nothing left to set up AND the Tejla-messages question already answered.
-    // The answer flag is separate from the preference itself, because "false"
-    // is a legitimate answer ("Ne sada").
-    if (!installStepApplies() && pushStatus() === "granted" && tejlaMessagesAnswered(uid)) {
-      setOnboardingState(uid, "done");
-      setDecided("done");
-      return;
-    }
-    setDecided(null);
+    let cancelled = false;
+    void serverOnboardingState(uid).then((server) => {
+      if (cancelled) return;
+      if (server) {
+        setOnboardingState(uid, server);
+        setDecided(server);
+        return;
+      }
+      // Nothing left to set up AND the Tejla-messages question already answered.
+      // The answer flag is separate from the preference itself, because "false"
+      // is a legitimate answer ("Ne sada").
+      if (!installStepApplies() && pushStatus() === "granted" && tejlaMessagesAnswered(uid)) {
+        recordOnboardingOutcome(uid, "done");
+        setDecided("done");
+        return;
+      }
+      setDecided(null);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [uid]);
 
   if (!uid || decided === undefined) return <>{children}</>;
@@ -442,11 +489,11 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
       uid={uid}
 
       onDone={() => {
-        setOnboardingState(uid, "done");
+        recordOnboardingOutcome(uid, "done");
         setDecided("done");
       }}
       onSkip={() => {
-        setOnboardingState(uid, "skipped");
+        recordOnboardingOutcome(uid, "skipped");
         setDecided("skipped");
       }}
     />

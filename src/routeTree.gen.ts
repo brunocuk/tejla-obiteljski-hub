@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as PohranaRouteImport } from './routes/pohrana'
+import { Route as PretplataRouteImport } from './routes/pretplata'
 import { Route as PrivatnostRouteImport } from './routes/privatnost'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as UvjetiRouteImport } from './routes/uvjeti'
@@ -21,6 +22,7 @@ import { Route as AuthenticatedBetaAdminRouteImport } from './routes/_authentica
 import { Route as AuthenticatedInboxRouteImport } from './routes/_authenticated/inbox'
 import { Route as AuthenticatedKalendarRouteImport } from './routes/_authenticated/kalendar'
 import { Route as AuthenticatedObiteljRouteImport } from './routes/_authenticated/obitelj'
+import { Route as AuthenticatedVodicRouteImport } from './routes/_authenticated/vodic'
 import { Route as ApiAnalyzeImageRouteImport } from './routes/api/analyze-image'
 import { Route as ApiAuthEmailRouteImport } from './routes/api/auth-email'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe-webhook'
@@ -50,6 +52,11 @@ const AuthRoute = AuthRouteImport.update({
 const PohranaRoute = PohranaRouteImport.update({
   id: '/pohrana',
   path: '/pohrana',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PretplataRoute = PretplataRouteImport.update({
+  id: '/pretplata',
+  path: '/pretplata',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PrivatnostRoute = PrivatnostRouteImport.update({
@@ -95,6 +102,11 @@ const AuthenticatedKalendarRoute = AuthenticatedKalendarRouteImport.update({
 const AuthenticatedObiteljRoute = AuthenticatedObiteljRouteImport.update({
   id: '/obitelj',
   path: '/obitelj',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedVodicRoute = AuthenticatedVodicRouteImport.update({
+  id: '/vodic',
+  path: '/vodic',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const ApiAnalyzeImageRoute = ApiAnalyzeImageRouteImport.update({
@@ -185,6 +197,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/auth': typeof AuthRoute
   '/pohrana': typeof PohranaRoute
+  '/pretplata': typeof PretplataRoute
   '/privatnost': typeof PrivatnostRoute
   '/reset-password': typeof ResetPasswordRoute
   '/uvjeti': typeof UvjetiRoute
@@ -193,6 +206,7 @@ export interface FileRoutesByFullPath {
   '/inbox': typeof AuthenticatedInboxRoute
   '/kalendar': typeof AuthenticatedKalendarRoute
   '/obitelj': typeof AuthenticatedObiteljRoute
+  '/vodic': typeof AuthenticatedVodicRoute
   '/api/analyze-image': typeof ApiAnalyzeImageRoute
   '/api/auth-email': typeof ApiAuthEmailRoute
   '/api/stripe-webhook': typeof ApiStripeWebhookRoute
@@ -213,6 +227,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/pohrana': typeof PohranaRoute
+  '/pretplata': typeof PretplataRoute
   '/privatnost': typeof PrivatnostRoute
   '/reset-password': typeof ResetPasswordRoute
   '/uvjeti': typeof UvjetiRoute
@@ -221,6 +236,7 @@ export interface FileRoutesByTo {
   '/inbox': typeof AuthenticatedInboxRoute
   '/kalendar': typeof AuthenticatedKalendarRoute
   '/obitelj': typeof AuthenticatedObiteljRoute
+  '/vodic': typeof AuthenticatedVodicRoute
   '/api/analyze-image': typeof ApiAnalyzeImageRoute
   '/api/auth-email': typeof ApiAuthEmailRoute
   '/api/stripe-webhook': typeof ApiStripeWebhookRoute
@@ -244,6 +260,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
   '/pohrana': typeof PohranaRoute
+  '/pretplata': typeof PretplataRoute
   '/privatnost': typeof PrivatnostRoute
   '/reset-password': typeof ResetPasswordRoute
   '/uvjeti': typeof UvjetiRoute
@@ -252,6 +269,7 @@ export interface FileRoutesById {
   '/_authenticated/inbox': typeof AuthenticatedInboxRoute
   '/_authenticated/kalendar': typeof AuthenticatedKalendarRoute
   '/_authenticated/obitelj': typeof AuthenticatedObiteljRoute
+  '/_authenticated/vodic': typeof AuthenticatedVodicRoute
   '/api/analyze-image': typeof ApiAnalyzeImageRoute
   '/api/auth-email': typeof ApiAuthEmailRoute
   '/api/stripe-webhook': typeof ApiStripeWebhookRoute
@@ -276,6 +294,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/pohrana'
+    | '/pretplata'
     | '/privatnost'
     | '/reset-password'
     | '/uvjeti'
@@ -284,6 +303,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/kalendar'
     | '/obitelj'
+    | '/vodic'
     | '/api/analyze-image'
     | '/api/auth-email'
     | '/api/stripe-webhook'
@@ -304,6 +324,7 @@ export interface FileRouteTypes {
   to:
     | '/auth'
     | '/pohrana'
+    | '/pretplata'
     | '/privatnost'
     | '/reset-password'
     | '/uvjeti'
@@ -312,6 +333,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/kalendar'
     | '/obitelj'
+    | '/vodic'
     | '/api/analyze-image'
     | '/api/auth-email'
     | '/api/stripe-webhook'
@@ -334,6 +356,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/auth'
     | '/pohrana'
+    | '/pretplata'
     | '/privatnost'
     | '/reset-password'
     | '/uvjeti'
@@ -342,6 +365,7 @@ export interface FileRouteTypes {
     | '/_authenticated/inbox'
     | '/_authenticated/kalendar'
     | '/_authenticated/obitelj'
+    | '/_authenticated/vodic'
     | '/api/analyze-image'
     | '/api/auth-email'
     | '/api/stripe-webhook'
@@ -365,6 +389,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   PohranaRoute: typeof PohranaRoute
+  PretplataRoute: typeof PretplataRoute
   PrivatnostRoute: typeof PrivatnostRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   UvjetiRoute: typeof UvjetiRoute
@@ -407,6 +432,13 @@ declare module '@tanstack/react-router' {
       path: '/pohrana'
       fullPath: '/pohrana'
       preLoaderRoute: typeof PohranaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pretplata': {
+      id: '/pretplata'
+      path: '/pretplata'
+      fullPath: '/pretplata'
+      preLoaderRoute: typeof PretplataRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/privatnost': {
@@ -470,6 +502,13 @@ declare module '@tanstack/react-router' {
       path: '/obitelj'
       fullPath: '/obitelj'
       preLoaderRoute: typeof AuthenticatedObiteljRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/vodic': {
+      id: '/_authenticated/vodic'
+      path: '/vodic'
+      fullPath: '/vodic'
+      preLoaderRoute: typeof AuthenticatedVodicRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/api/analyze-image': {
@@ -593,6 +632,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedInboxRoute: typeof AuthenticatedInboxRoute
   AuthenticatedKalendarRoute: typeof AuthenticatedKalendarRoute
   AuthenticatedObiteljRoute: typeof AuthenticatedObiteljRoute
+  AuthenticatedVodicRoute: typeof AuthenticatedVodicRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
 }
 
@@ -602,6 +642,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedInboxRoute: AuthenticatedInboxRoute,
   AuthenticatedKalendarRoute: AuthenticatedKalendarRoute,
   AuthenticatedObiteljRoute: AuthenticatedObiteljRoute,
+  AuthenticatedVodicRoute: AuthenticatedVodicRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
 }
 
@@ -612,6 +653,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   PohranaRoute: PohranaRoute,
+  PretplataRoute: PretplataRoute,
   PrivatnostRoute: PrivatnostRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   UvjetiRoute: UvjetiRoute,

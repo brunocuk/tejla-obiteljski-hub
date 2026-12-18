@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LegalPage } from "@/components/LegalPage";
-import { PRIVACY_SECTIONS, PRIVACY_TITLE } from "@/lib/legal";
+import { LEGAL_EFFECTIVE, PRIVACY_INTRO, PRIVACY_SECTIONS, PRIVACY_TITLE } from "@/lib/legal";
 
 export const Route = createFileRoute("/privatnost")({
   head: () => ({
@@ -8,7 +8,7 @@ export const Route = createFileRoute("/privatnost")({
       { title: "Pravila privatnosti · Tejla" },
       {
         name: "description",
-        content: "Pravila privatnosti za zatvoreno testiranje aplikacije Tejla.",
+        content: "Kako Tejla obrađuje osobne podatke: računi, obitelj, djeca, AI i vaša prava.",
       },
     ],
   }),
@@ -19,9 +19,14 @@ function PrivacyPage() {
   return (
     <LegalPage
       title={PRIVACY_TITLE}
+      intro={PRIVACY_INTRO}
+      effective={LEGAL_EFFECTIVE}
       sections={PRIVACY_SECTIONS}
-      otherLabel="Uvjeti korištenja"
-      otherTo="/uvjeti"
+      links={[
+        { label: "Uvjeti korištenja", to: "/uvjeti" },
+        { label: "Uvjeti pretplate", to: "/pretplata" },
+        { label: "Pohrana na uređaju", to: "/pohrana" },
+      ]}
     />
   );
 }

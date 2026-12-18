@@ -60,6 +60,18 @@ export function PricingOptions({
       >
         Pretplati se
       </button>
+      <p className="text-center text-xs text-muted-foreground">
+        Kupnjom prihvaćaš{" "}
+        <a
+          href="/pretplata"
+          target="_blank"
+          rel="noreferrer"
+          className="font-semibold underline underline-offset-2"
+        >
+          Uvjete pretplate
+        </a>
+        .
+      </p>
     </div>
   );
 }

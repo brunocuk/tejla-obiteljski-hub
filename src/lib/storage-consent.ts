@@ -20,7 +20,13 @@ export type StorageConsentRecord = {
   purposes: StorageChoice;
 };
 
-export const STORAGE_NOTICE_VERSION = "POHRANA 1.0";
+/*
+ * POHRANA 1.0 = radna kopija dialoga (16.12.2026.); POHRANA 2.0 = objavljena
+ * "Obavijest o kolačićima i pohrani na uređaju, verzija 1.0" (paket
+ * 16.12.2026., primjena od 19.12.2026.). Podizanje verzije namjerno
+ * poništava stare zapise pa se odabir traži ponovno uz konačni tekst.
+ */
+export const STORAGE_NOTICE_VERSION = "POHRANA 2.0";
 export const STORAGE_CONSENT_KEY = "tejla-storage-consent";
 
 /** "Najdulje sest mjeseci": nakon isteka se odabir trazi ponovno. */

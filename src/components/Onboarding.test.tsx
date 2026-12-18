@@ -57,7 +57,31 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 
+/* Zavrsetak vodica zivi u bazi (onboarding_progress); mock drzi stanje
+   servera u memoriji da gate testovi pokriju i "Samo nuzno" korisnike. */
+const db = vi.hoisted(() => ({
+  serverStatus: null as "done" | "skipped" | null,
+  upsert: vi.fn(),
+}));
+
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({
+            data: db.serverStatus ? { status: db.serverStatus } : null,
+            error: null,
+          }),
+        }),
+      }),
+      upsert: db.upsert,
+    }),
+  },
+}));
+
 import { OnboardingGate } from "./Onboarding";
+import { STORAGE_NOTICE_VERSION } from "@/lib/storage-consent";
 
 function renderGate() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -77,7 +101,7 @@ beforeEach(() => {
   window.localStorage.setItem(
     "tejla-storage-consent",
     JSON.stringify({
-      version: "POHRANA 1.0",
+      version: STORAGE_NOTICE_VERSION,
       at: new Date().toISOString(),
       purposes: { postavke: true, unosi: true, preporuke: true },
     }),
@@ -88,6 +112,8 @@ beforeEach(() => {
   mocks.enabled = false;
   mocks.setEnabled.mockReset().mockResolvedValue(true);
   mocks.enablePush.mockReset();
+  db.serverStatus = null;
+  db.upsert.mockReset().mockResolvedValue({ error: null });
 });
 
 describe("Onboarding — Tejline poruke step", () => {
@@ -184,6 +210,48 @@ describe("Onboarding — Tejline poruke step", () => {
     renderGate();
     expect(await screen.findByText("APP_CONTENT")).toBeInTheDocument();
     expect(window.localStorage.getItem("tejla-onboarding-user-1")).toBe("done");
+    await waitFor(() =>
+      expect(db.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ user_id: "user-1", status: "done" }),
+      ),
+    );
+  });
+
+  it("„Samo nužno”: zapis u bazi preskače vodič i bez lokalne pohrane", async () => {
+    // Bez privole za svrhu "postavke" lokalni flag ne postoji; odluka s
+    // računa (onboarding_progress) svejedno mora preskočiti vodič.
+    window.localStorage.removeItem("tejla-storage-consent");
+    db.serverStatus = "done";
+    renderGate();
+    expect(await screen.findByText("APP_CONTENT")).toBeInTheDocument();
+    expect(screen.queryByText("Tejline poruke ✨")).not.toBeInTheDocument();
+    expect(window.localStorage.getItem("tejla-onboarding-user-1")).toBeNull();
+  });
+
+  it("„Samo nužno”: dovršetak vodiča ide u bazu, ne na uređaj", async () => {
+    window.localStorage.removeItem("tejla-storage-consent");
+    renderGate();
+    await userEvent.click(await screen.findByRole("button", { name: "Ne sada" }));
+    await userEvent.click(screen.getByRole("button", { name: /Gotovo, nastavi|Nastavi/ }));
+    await userEvent.click(await screen.findByRole("link", { name: "Daj Tejli prvu stvar" }));
+    expect(await screen.findByText("APP_CONTENT")).toBeInTheDocument();
+    expect(window.localStorage.getItem("tejla-onboarding-user-1")).toBeNull();
+    await waitFor(() =>
+      expect(db.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ user_id: "user-1", status: "done" }),
+      ),
+    );
+  });
+
+  it("postojeći lokalni flag se backfilla u bazu", async () => {
+    window.localStorage.setItem("tejla-onboarding-user-1", "skipped");
+    renderGate();
+    expect(await screen.findByText("APP_CONTENT")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(db.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ user_id: "user-1", status: "skipped" }),
+      ),
+    );
   });
 
   it("iOS/PWA order: install, then notifications, then Tejla messages", async () => {

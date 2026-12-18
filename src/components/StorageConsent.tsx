@@ -146,7 +146,7 @@ export function StorageConsentDialog({ onDone }: { onDone?: () => void }) {
             </>
           )}
           <a
-            href="/privatnost"
+            href="/pohrana"
             target="_blank"
             rel="noreferrer"
             className="font-semibold underline underline-offset-2"
