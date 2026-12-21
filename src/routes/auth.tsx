@@ -8,6 +8,10 @@ import {
   recordChildAccountSelfConsent,
 } from "@/lib/consents.functions";
 import { childAccountConsentText, type AgeGroup } from "@/lib/consents";
+import {
+  TRANSIENT_BACKEND_ERROR_TEXT,
+  isTransientBackendError,
+} from "@/lib/transient-backend-error";
 
 type InviteContext = {
   role: "parent" | "child";
@@ -20,15 +24,15 @@ export const Route = createFileRoute("/auth")({
   ssr: false,
   head: () => ({
     meta: [
-      { title: "Prijava — Tejla" },
+      { title: "Prijava · Tejla" },
       {
         name: "description",
-        content: "Prijavi se u Tejla i povjeri joj sve što moraš zapamtiti — termine, zadatke i podsjetnike.",
+        content: "Prijavi se ili otvori svoj Tejla račun: termini, zadaci i podsjetnici za cijelu obitelj.",
       },
-      { property: "og:title", content: "Prijava — Tejla" },
+      { property: "og:title", content: "Prijava · Tejla" },
       {
         property: "og:description",
-        content: "Prijavi se u Tejla i povjeri joj sve što moraš zapamtiti — termine, zadatke i podsjetnike.",
+        content: "Prijavi se ili otvori svoj Tejla račun: termini, zadaci i podsjetnici za cijelu obitelj.",
       },
     ],
   }),
@@ -41,7 +45,10 @@ const inputClass =
 function AuthPage() {
   const navigate = useNavigate();
   const recordAcceptance = useServerFn(recordLegalAcceptance);
-  const mode = "login" as const;
+  // Javna registracija otvorena 19.12.2026.; UI dodan 21.12. (do tada je
+  // ekran nudio samo prijavu, a posjetitelji s landinga nisu se imali gdje
+  // registrirati).
+  const [mode, setMode] = useState<"login" | "signup">("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -91,6 +98,12 @@ function AuthPage() {
     void supabase.auth.getSession().then(({ data }) => {
       if (data.session) navigate({ to: "/", replace: true });
     });
+    // Link za potvrdu registracije (#type=signup) stvara sesiju tek kad je
+    // klijent obradi; bez ovoga bi potvrdjeni korisnik ostao na /auth.
+    const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session) navigate({ to: "/", replace: true });
+    });
+    return () => authSub.subscription.unsubscribe();
     // loadInviteContext je stabilan server fn wrapper; namjerno izvan deps-a
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate]);
@@ -175,6 +188,53 @@ function AuthPage() {
     }
   }
 
+  async function onSignup(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    setInfo("");
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError("Unesi ispravnu e-mail adresu.");
+      return;
+    }
+    if (password.length < 8) {
+      setError("Lozinka mora imati najmanje 8 znakova.");
+      return;
+    }
+    if (password !== password2) {
+      setError("Lozinke se ne podudaraju.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const { data, error: err } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: { emailRedirectTo: `${window.location.origin}/auth` },
+      });
+      if (err) {
+        setError(
+          isTransientBackendError(err.message)
+            ? TRANSIENT_BACKEND_ERROR_TEXT
+            : "Registracija nije uspjela. Pokušaj ponovno za nekoliko trenutaka.",
+        );
+        return;
+      }
+      if (data.session) {
+        // Potvrda maila iskljucena: sesija postoji odmah.
+        navigate({ to: "/", replace: true });
+        return;
+      }
+      // Ista poruka i kad adresa vec postoji (Supabase je tada ne otkriva).
+      setInfo(
+        "Poslali smo ti e-mail za potvrdu registracije. Otvori link iz maila i prijava kreće. Ako maila nema, provjeri neželjenu poštu.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function onForgot(event: FormEvent) {
     event.preventDefault();
     setError("");
@@ -185,9 +245,17 @@ function AuthPage() {
     }
     setBusy(true);
     try {
-      await supabase.auth.resetPasswordForEmail(email.trim(), {
+      const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim(), {
         redirectTo: `${window.location.origin}/reset-password`,
       });
+      // Rate limit NIJE tajna koju stitimo (ne otkriva postoji li adresa),
+      // a lazni "poslali smo" korisnika ostavlja da ceka mail koji ne stize.
+      if (err && (err.status === 429 || /rate ?limit/i.test(err.message))) {
+        setError(
+          "Previše zahtjeva u kratkom vremenu. Pričekaj minutu-dvije pa zatraži link ponovno.",
+        );
+        return;
+      }
       // Never reveal whether the address exists.
       setInfo(
         "Ako taj e-mail postoji u Tejli, poslali smo link za promjenu lozinke. Provjeri i mapu neželjene pošte.",
@@ -207,7 +275,9 @@ function AuthPage() {
           ? "Pozvan/a si u obiteljski prostor. Postavi lozinku i završi prijavu."
           : forgotMode
             ? "Upiši svoj e-mail i poslat ćemo ti link za novu lozinku."
-            : "Prijavi se u svoj Tejla prostor."}
+            : mode === "signup"
+              ? "Otvori svoj Tejla račun. Prvih 14 dana besplatno, bez kartice."
+              : "Prijavi se u svoj Tejla prostor."}
       </p>
 
       {inviteMode ? (
@@ -366,7 +436,7 @@ function AuthPage() {
         </>
       ) : (
         <>
-          <form onSubmit={onSubmit} className="mt-7 space-y-3">
+          <form onSubmit={mode === "signup" ? onSignup : onSubmit} className="mt-7 space-y-3">
             <label className="block">
               <span className="mb-1 block text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                 E-mail
@@ -389,12 +459,41 @@ function AuthPage() {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
+                autoComplete={mode === "signup" ? "new-password" : "current-password"}
               />
             </label>
 
+            {mode === "signup" ? (
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  Ponovi lozinku
+                </span>
+                <input
+                  className={inputClass}
+                  type="password"
+                  value={password2}
+                  onChange={(e) => setPassword2(e.target.value)}
+                  autoComplete="new-password"
+                />
+              </label>
+            ) : null}
+
             {error ? <p className="text-sm font-medium text-destructive">{error}</p> : null}
             {info ? <p className="text-sm font-medium text-accent-foreground">{info}</p> : null}
+
+            {mode === "signup" ? (
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Registracijom prihvaćaš{" "}
+                <a href="/uvjeti" className="underline underline-offset-2">
+                  Uvjete korištenja
+                </a>{" "}
+                i potvrđuješ da si pročitao/la{" "}
+                <a href="/privatnost" className="underline underline-offset-2">
+                  Pravila privatnosti
+                </a>
+                .
+              </p>
+            ) : null}
 
             <button
               type="submit"
@@ -405,25 +504,59 @@ function AuthPage() {
                 boxShadow: "var(--shadow-float)",
               }}
             >
-              Prijavi se
+              {mode === "signup" ? "Registriraj se" : "Prijavi se"}
             </button>
           </form>
 
-          <button
-            type="button"
-            onClick={() => {
-              setForgotMode(true);
-              setError("");
-              setInfo("");
-            }}
-            className="mt-4 text-sm font-semibold text-muted-foreground underline underline-offset-4"
-          >
-            Zaboravljena lozinka?
-          </button>
+          {mode === "login" ? (
+            <button
+              type="button"
+              onClick={() => {
+                setForgotMode(true);
+                setError("");
+                setInfo("");
+              }}
+              className="mt-4 text-sm font-semibold text-muted-foreground underline underline-offset-4"
+            >
+              Zaboravljena lozinka?
+            </button>
+          ) : null}
 
-          <div className="card-soft mt-6 space-y-1 p-5">
-            <p className="text-sm font-semibold">Tejla je trenutno u zatvorenom testiranju.</p>
-            <p className="text-sm text-muted-foreground">Uskoro otvaramo vrata.</p>
+          <div className="card-soft mt-6 space-y-2 p-5">
+            {mode === "signup" ? (
+              <>
+                <p className="text-sm font-semibold">Već imaš račun?</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("login");
+                    setError("");
+                    setInfo("");
+                  }}
+                  className="text-sm font-semibold text-accent-foreground underline underline-offset-4"
+                >
+                  Prijavi se
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-semibold">Nemaš račun?</p>
+                <p className="text-sm text-muted-foreground">
+                  Prvih 14 dana besplatno, bez kartice.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("signup");
+                    setError("");
+                    setInfo("");
+                  }}
+                  className="text-sm font-semibold text-accent-foreground underline underline-offset-4"
+                >
+                  Registriraj se
+                </button>
+              </>
+            )}
           </div>
         </>
       )}
