@@ -486,6 +486,32 @@ export type Database = {
         }
         Relationships: []
       }
+      complimentary_families: {
+        Row: {
+          created_at: string
+          family_id: string
+          note: string | null
+        }
+        Insert: {
+          created_at?: string
+          family_id: string
+          note?: string | null
+        }
+        Update: {
+          created_at?: string
+          family_id?: string
+          note?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "complimentary_families_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: true
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       family_subscriptions: {
         Row: {
           cancel_at_period_end: boolean

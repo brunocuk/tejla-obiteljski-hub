@@ -18,7 +18,9 @@ describe("nextOccurrenceDate", () => {
   });
 
   it("keeps today when today's time is still ahead", () => {
-    const now = new Date("2026-09-01T04:00:00Z");
+    // 00:30Z je prije 06:00 i po UTC i po Europe/Zagreb satu; raniji trenutak
+    // 04:00Z bio je TOCNO 06:00 CEST pa je test padao ovisno o TZ stroja.
+    const now = new Date("2026-09-01T00:30:00Z");
     expect(nextOccurrenceDate({ date: "2026-08-01", time: "06:00", recurrence: daily }, now)).toBe(
       "2026-09-01",
     );

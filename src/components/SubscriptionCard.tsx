@@ -73,6 +73,22 @@ export function SubscriptionCard({
   });
   const enforced = billingSettings?.enforced === true;
 
+  /* Comp oznaka (besplatni prostori, npr. Matejini): bez naplate, pa se
+     umjesto ponude pretplate pokazuje samo status. RLS pušta članove. */
+  const { data: complimentary } = useQuery({
+    queryKey: ["family-complimentary", familyId],
+    enabled: Boolean(familyId) && isOwner,
+    queryFn: async () => {
+      const { data, error: qError } = await supabase
+        .from("complimentary_families")
+        .select("family_id")
+        .eq("family_id", familyId!)
+        .maybeSingle();
+      if (qError) throw qError;
+      return Boolean(data);
+    },
+  });
+
   /* Kraj besplatnog razdoblja: max(kreiranje obitelji, uključenje naplate)
      + trial_days; zrcali family_has_access u bazi, samo za prikaz. */
   const { data: trialEndsAt } = useQuery({
@@ -98,9 +114,10 @@ export function SubscriptionCard({
 
   const status = subscription?.status ?? "none";
   const hasLiveSubscription = ["active", "trialing", "past_due"].includes(status);
+  const isComp = complimentary === true && !hasLiveSubscription;
   const periodEnd = formatDate(subscription?.current_period_end ?? null);
   const inTrial =
-    !hasLiveSubscription && trialEndsAt !== null && trialEndsAt !== undefined
+    !isComp && !hasLiveSubscription && trialEndsAt !== null && trialEndsAt !== undefined
       ? Date.parse(trialEndsAt) > Date.now()
       : false;
 
@@ -149,7 +166,11 @@ export function SubscriptionCard({
       <p className="mt-2 text-sm text-muted-foreground">
         Status:{" "}
         <span className="font-semibold">
-          {inTrial ? "Besplatno razdoblje" : (STATUS_LABELS[status] ?? status)}
+          {isComp
+            ? "Besplatan pristup"
+            : inTrial
+              ? "Besplatno razdoblje"
+              : (STATUS_LABELS[status] ?? status)}
         </span>
         {inTrial && trialEndsAt
           ? ` · traje do ${formatDate(trialEndsAt)}`
@@ -215,6 +236,10 @@ export function SubscriptionCard({
             </p>
           ) : null}
         </>
+      ) : isComp ? (
+        <p className="mt-3 rounded-2xl bg-primary-soft px-4 py-3 text-sm leading-relaxed text-accent-foreground">
+          Ovaj prostor koristi Tejlu bez naplate. Pretplata nije potrebna.
+        </p>
       ) : (
         <div className="mt-4">
           <PricingOptions

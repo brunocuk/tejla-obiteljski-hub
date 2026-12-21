@@ -9,6 +9,10 @@ import {
   useMyUserId,
   usePendingInvitation,
 } from "@/lib/family-workspace";
+import {
+  TRANSIENT_BACKEND_ERROR_TEXT,
+  isTransientBackendError,
+} from "@/lib/transient-backend-error";
 
 /** Asks an invited parent for their name once, when no profile name exists yet. */
 function NamePrompt({ familyId }: { familyId: string }) {
@@ -64,7 +68,7 @@ function NamePrompt({ familyId }: { familyId: string }) {
 }
 
 export function FamilyGate({ children }: { children: ReactNode }) {
-  const { data: familyId, isLoading } = useMyFamilyId();
+  const { data: familyId, isLoading, isError, refetch } = useMyFamilyId();
   const queryClient = useQueryClient();
   // A pending invitation is only ever SHOWN here. Joining requires an explicit click.
   const { data: pendingInvite, isLoading: checkingInvite } = usePendingInvitation(
@@ -89,11 +93,34 @@ export function FamilyGate({ children }: { children: ReactNode }) {
     }
   }, [joinedFamilyId, queryClient]);
 
-  if (isLoading || (!familyId && !joinedFamilyId && checkingInvite)) {
+  if (isLoading || (!familyId && !joinedFamilyId && !isError && checkingInvite)) {
     return (
       <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
         Učitavanje…
       </div>
+    );
+  }
+
+  // Greška dohvata NIJE isto što i "nemaš prostor": bez ovog ekrana bi
+  // privremeni ispad (npr. Supabase PGRST303) korisniku s obitelji nudio
+  // stvaranje novog prostora. Zato ovdje samo ponovni pokušaj.
+  if (isError && !familyId && !joinedFamilyId) {
+    return (
+      <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-5 py-10">
+        <h1 className="text-2xl font-bold tracking-tight">Nešto je zapelo.</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Trenutno ne možemo dohvatiti tvoj obiteljski prostor. Tvoji podaci su na sigurnom,
+          pokušaj ponovno za nekoliko sekundi.
+        </p>
+        <button
+          type="button"
+          onClick={() => void refetch()}
+          className="mt-6 w-full rounded-3xl px-6 py-4 text-base font-bold text-primary-foreground"
+          style={{ backgroundImage: "var(--gradient-primary)", boxShadow: "var(--shadow-float)" }}
+        >
+          Pokušaj ponovno
+        </button>
+      </main>
     );
   }
 
@@ -189,9 +216,11 @@ export function FamilyGate({ children }: { children: ReactNode }) {
     } catch (err) {
       const message = err instanceof Error ? err.message : "";
       setError(
-        message
-          ? `Stvaranje obitelji nije uspjelo: ${message}`
-          : "Stvaranje obitelji nije uspjelo. Pokušaj ponovno.",
+        message && isTransientBackendError(message)
+          ? TRANSIENT_BACKEND_ERROR_TEXT
+          : message
+            ? `Stvaranje obitelji nije uspjelo: ${message}`
+            : "Stvaranje obitelji nije uspjelo. Pokušaj ponovno.",
       );
     } finally {
       setSaving(false);
