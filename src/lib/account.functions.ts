@@ -29,7 +29,7 @@ export const previewAccountDeletion = createServerFn({ method: "POST" })
  */
 export const deleteMyAccount = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { newOwnerUserId?: string | null } | undefined) => ({
+  .validator((input: { newOwnerUserId?: string | null } | undefined) => ({
     newOwnerUserId: input?.newOwnerUserId ? String(input.newOwnerUserId) : null,
   }))
   .handler(async ({ data, context }) => {

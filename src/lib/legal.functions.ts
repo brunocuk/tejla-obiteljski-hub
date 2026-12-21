@@ -10,7 +10,7 @@ import { normalizeAcceptanceMethod } from "@/lib/legal-acceptance";
  */
 export const recordLegalAcceptance = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { method?: string }) => {
+  .validator((input: { method?: string }) => {
     const method = normalizeAcceptanceMethod(input?.method);
     if (!method) throw new Error("Nepoznat način prihvata.");
     return { method };

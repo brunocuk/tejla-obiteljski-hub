@@ -8,7 +8,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 export const notifyAssignment = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { eventId: string }) => input)
+  .validator((input: { eventId: string }) => input)
   .handler(async ({ data, context }) => {
     const { notifyAssignmentForEvent } = await import("./notifications/assignment.server");
     return notifyAssignmentForEvent(data.eventId, context.userId);
@@ -17,7 +17,7 @@ export const notifyAssignment = createServerFn({ method: "POST" })
 /** Native clients (Flutter) register their FCM/APNs token here. */
 export const registerDeviceToken = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { token: string; platform: "ios" | "android"; appVersion?: string }) => {
+  .validator((input: { token: string; platform: "ios" | "android"; appVersion?: string }) => {
     if (!input.token.trim()) throw new Error("token required");
     if (input.platform !== "ios" && input.platform !== "android") {
       throw new Error("platform must be ios or android");
@@ -45,7 +45,7 @@ export const registerDeviceToken = createServerFn({ method: "POST" })
 /** Called on sign-out or when the OS revokes the token. */
 export const unregisterDeviceToken = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { token: string }) => input)
+  .validator((input: { token: string }) => input)
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase
       .from("device_push_tokens")

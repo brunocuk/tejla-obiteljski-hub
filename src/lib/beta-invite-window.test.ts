@@ -20,7 +20,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const CREATED = new Date("2026-08-01T10:00:00Z");
 
 function clampDays(days?: number) {
-  // Mirrors createBetaInvite's inputValidator.
+  // Mirrors createBetaInvite's validator.
   return Math.min(Math.max(Number(days ?? 42) || 42, 1), 60);
 }
 

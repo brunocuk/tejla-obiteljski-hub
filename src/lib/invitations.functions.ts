@@ -14,7 +14,7 @@ type InviteInput = {
 
 export const sendFamilyInvite = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: InviteInput) => {
+  .validator((input: InviteInput) => {
     const email = String(input?.email ?? "")
       .trim()
       .toLowerCase();

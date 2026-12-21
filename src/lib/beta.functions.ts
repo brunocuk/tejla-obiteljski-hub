@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 export const checkBetaInvite = createServerFn({ method: "POST" })
-  .inputValidator((input: { token: string }) => ({ token: String(input?.token ?? "") }))
+  .validator((input: { token: string }) => ({ token: String(input?.token ?? "") }))
   .handler(async ({ data }) => {
     const { loadBetaInvite, normalizeToken } = await import("./beta.server");
     const { state } = await loadBetaInvite(normalizeToken(data.token));
@@ -10,7 +10,7 @@ export const checkBetaInvite = createServerFn({ method: "POST" })
   });
 
 export const redeemBetaInvite = createServerFn({ method: "POST" })
-  .inputValidator(
+  .validator(
     (input: { token: string; email: string; password: string; name: string; refCode?: string }) => {
       const email = String(input?.email ?? "")
         .trim()
@@ -57,7 +57,7 @@ export const listBetaInvites = createServerFn({ method: "POST" })
 
 export const createBetaInvite = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { label?: string; days?: number }) => ({
+  .validator((input: { label?: string; days?: number }) => ({
     label: String(input?.label ?? "").trim(),
     // Activation window only: 6 weeks. Redeemed invites never expire the account.
     days: Math.min(Math.max(Number(input?.days ?? 42) || 42, 1), 60),
@@ -80,7 +80,7 @@ export const createBetaInvite = createServerFn({ method: "POST" })
 
 export const revokeBetaInvite = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { id: string }) => ({ id: String(input?.id ?? "") }))
+  .validator((input: { id: string }) => ({ id: String(input?.id ?? "") }))
   .handler(async ({ data, context }) => {
     const { data: isAdmin } = await context.supabase.rpc("is_app_admin");
     if (!isAdmin) throw new Error("Forbidden");

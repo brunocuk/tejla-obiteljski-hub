@@ -47,7 +47,7 @@ function normalizeHealthPurpose(raw: unknown): HealthPurpose {
 /** Ukljucivanje jedne od dvije zdravstvene opcije za clana. */
 export const grantHealthConsent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { familyMemberId?: string; purpose?: string }) => {
+  .validator((input: { familyMemberId?: string; purpose?: string }) => {
     const familyMemberId = String(input?.familyMemberId ?? "");
     if (!familyMemberId) throw new Error("Nedostaje član.");
     return { familyMemberId, purpose: normalizeHealthPurpose(input?.purpose) };
@@ -73,7 +73,7 @@ export const grantHealthConsent = createServerFn({ method: "POST" })
  */
 export const getHealthRevokeImpact = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { familyMemberId?: string }) => {
+  .validator((input: { familyMemberId?: string }) => {
     const familyMemberId = String(input?.familyMemberId ?? "");
     if (!familyMemberId) throw new Error("Nedostaje član.");
     return { familyMemberId };
@@ -100,7 +100,7 @@ export const getHealthRevokeImpact = createServerFn({ method: "POST" })
  */
 export const revokeHealthConsent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { familyMemberId?: string; purpose?: string }) => {
+  .validator((input: { familyMemberId?: string; purpose?: string }) => {
     const familyMemberId = String(input?.familyMemberId ?? "");
     if (!familyMemberId) throw new Error("Nedostaje član.");
     return { familyMemberId, purpose: normalizeHealthPurpose(input?.purpose) };
@@ -172,7 +172,7 @@ export const confirmSixteen = createServerFn({ method: "POST" })
  */
 export const revokeChildAccountConsent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { familyMemberId?: string }) => {
+  .validator((input: { familyMemberId?: string }) => {
     const familyMemberId = String(input?.familyMemberId ?? "");
     if (!familyMemberId) throw new Error("Nedostaje član.");
     return { familyMemberId };
@@ -306,7 +306,7 @@ export const recordChildAccountSelfConsent = createServerFn({ method: "POST" })
  */
 export const recordTejlaMessagesConsent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { enabled?: boolean; via?: string }) => ({
+  .validator((input: { enabled?: boolean; via?: string }) => ({
     enabled: Boolean(input?.enabled),
     via: input?.via === "onboarding" ? ("onboarding" as const) : ("postavke" as const),
   }))
