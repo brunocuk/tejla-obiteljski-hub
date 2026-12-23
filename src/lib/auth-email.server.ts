@@ -136,8 +136,24 @@ export function buildConfirmationUrl(data: AuthEmailData, tokenHash?: string): s
     token: tokenHash ?? data.token_hash,
     type: data.email_action_type,
   });
-  if (data.redirect_to) params.set("redirect_to", data.redirect_to);
+  const redirectTo = effectiveRedirectTo(data);
+  if (redirectTo) params.set("redirect_to", redirectTo);
   return `${base}/auth/v1/verify?${params.toString()}`;
+}
+
+/**
+ * Recovery link MORA sletjeti na /reset-password: na korijenu aplikacije
+ * guard preusmjeri na /auth prije nego što klijent obradi tokene iz hasha,
+ * pa korisnik umjesto forme za novu lozinku vidi login (incident 23.12.:
+ * recover pozvan bez redirect_to query parametra pada na Site URL).
+ */
+export function effectiveRedirectTo(data: AuthEmailData): string {
+  const redirectTo = (data.redirect_to ?? "").trim().replace(/\/+$/, "");
+  const siteUrl = (data.site_url || "https://app.tejla.app").trim().replace(/\/+$/, "");
+  if (data.email_action_type === "recovery" && (!redirectTo || redirectTo === siteUrl)) {
+    return `${siteUrl}/reset-password`;
+  }
+  return data.redirect_to ?? "";
 }
 
 export type RenderedAuthEmail = {

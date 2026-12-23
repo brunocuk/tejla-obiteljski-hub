@@ -131,12 +131,33 @@ describe("parseAuthEmailPayload", () => {
 });
 
 describe("buildConfirmationUrl", () => {
-  it("builds the GoTrue verify link with redirect", () => {
+  it("recovery na korijen aplikacije preusmjerava na /reset-password (incident 23.12.)", () => {
     process.env["SUPABASE_URL"] = "https://happouvaqmaqkzxpwupv.supabase.co/";
     const url = buildConfirmationUrl(payloadFor("recovery").email_data);
     expect(url).toBe(
-      "https://happouvaqmaqkzxpwupv.supabase.co/auth/v1/verify?token=hash-abc&type=recovery&redirect_to=https%3A%2F%2Fapp.tejla.app%2F",
+      "https://happouvaqmaqkzxpwupv.supabase.co/auth/v1/verify?token=hash-abc&type=recovery&redirect_to=https%3A%2F%2Fapp.tejla.app%2Freset-password",
     );
+  });
+
+  it("recovery bez redirect_to dobiva /reset-password", () => {
+    process.env["SUPABASE_URL"] = "https://x.supabase.co";
+    const url = buildConfirmationUrl(payloadFor("recovery", { redirect_to: "" }).email_data);
+    expect(url).toContain("redirect_to=https%3A%2F%2Fapp.tejla.app%2Freset-password");
+  });
+
+  it("recovery s eksplicitnom dubokom rutom ostaje netaknut", () => {
+    process.env["SUPABASE_URL"] = "https://x.supabase.co";
+    const url = buildConfirmationUrl(
+      payloadFor("recovery", { redirect_to: "https://app.tejla.app/reset-password" }).email_data,
+    );
+    expect(url).toContain("redirect_to=https%3A%2F%2Fapp.tejla.app%2Freset-password");
+  });
+
+  it("ne-recovery tipovi zadržavaju svoj redirect", () => {
+    process.env["SUPABASE_URL"] = "https://x.supabase.co";
+    const url = buildConfirmationUrl(payloadFor("signup").email_data);
+    expect(url).toContain("redirect_to=https%3A%2F%2Fapp.tejla.app%2F");
+    expect(url).not.toContain("reset-password");
   });
 
   it("omits redirect_to when empty", () => {
