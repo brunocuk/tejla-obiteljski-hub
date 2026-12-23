@@ -159,6 +159,22 @@ describe("payload builders", () => {
     expect(payload["brutto"]).toBe(6.99);
   });
 
+  it("carries KPD 58.29.35 on every line, including credit and storno lines", () => {
+    const withCredit = buildInvoicePayload(
+      job({ amount_total: 699, amount_full: 799, amount_credit: 100 }),
+    );
+    const lines = withCredit["lineItems"] as Record<string, unknown>[];
+    expect(lines).toHaveLength(2);
+    for (const line of lines) expect(line["kpdCode"]).toBe("58.29.35");
+    const storno = buildStornoPayload(
+      job({ kind: "storno", stripe_refund_id: "re_1" }),
+      { fira_invoice_number: null },
+    );
+    expect((storno["lineItems"] as Record<string, unknown>[])[0]).toMatchObject({
+      kpdCode: "58.29.35",
+    });
+  });
+
   it("puts the Tejla contact note on invoices and stornos", () => {
     const invoicePayload = buildInvoicePayload(job());
     expect(String(invoicePayload["termsHR"])).toContain("tejla@tejla.app");

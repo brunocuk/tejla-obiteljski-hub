@@ -118,6 +118,13 @@ export const PDV_KLAUZULA =
    svakog dokumenta (Matejina uputa, 7.12.2026.). */
 export const TEJLA_KONTAKT = "Tejla, obiteljski organizator · tejla.app · kontakt: tejla@tejla.app";
 
+/* KPD 2025 sifra za SaaS pretplatu: 58.29.35 "Aplikacije za opcu poslovnu
+   produktivnost i za kucnu uporabu, na internetu" (Matejina uputa,
+   23.12.2026.). Na B2C fiskalnom racunu je informativna, na e-racunu
+   (B2B/B2G) obavezna na SVAKOJ stavci (pravilo HR-BR-25), zato ide i na
+   kreditnu i na storno stavku. */
+export const KPD_SIFRA = "58.29.35";
+
 function billingAddress(job: InvoiceJobRow): Record<string, unknown> {
   const address: Record<string, unknown> = {
     name: job.customer_name || job.customer_email || "Kupac",
@@ -166,6 +173,7 @@ export function buildInvoicePayload(job: InvoiceJobRow, now = new Date()): FiraP
       quantity: 1,
       unit: "kom",
       taxRate: 0,
+      kpdCode: KPD_SIFRA,
     },
   ];
   if (credit > 0) {
@@ -175,6 +183,7 @@ export function buildInvoicePayload(job: InvoiceJobRow, now = new Date()): FiraP
       quantity: -1,
       unit: "kom",
       taxRate: 0,
+      kpdCode: KPD_SIFRA,
     });
   }
 
@@ -235,6 +244,7 @@ export function buildStornoPayload(
         quantity: -1,
         unit: "kom",
         taxRate: 0,
+        kpdCode: KPD_SIFRA,
       },
     ],
   };
