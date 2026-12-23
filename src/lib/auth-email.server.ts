@@ -181,6 +181,16 @@ export async function buildAuthEmail(payload: AuthEmailPayload): Promise<Rendere
   const to = payload.user.email;
   const confirmationUrl = buildConfirmationUrl(data);
 
+  // Dijagnostika u runtime logu, bez tajni (bez tokena i bez adrese):
+  // mail je jedini vidljivi proizvod hooka, pa se izgradjeni redirect inace
+  // ne moze provjeriti bez tudjeg inboxa (incident 23.12.).
+  try {
+    const redirect = new URL(confirmationUrl).searchParams.get("redirect_to") ?? "(none)";
+    console.log(`[auth-email] type=${data.email_action_type} redirect_to=${redirect}`);
+  } catch {
+    // namjerno progutano, log ne smije rusiti slanje
+  }
+
   switch (data.email_action_type) {
     case "signup": {
       const { SignupEmail } = await import("@/lib/email-templates/signup");
